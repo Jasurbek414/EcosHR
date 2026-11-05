@@ -1,0 +1,49 @@
+[
+  {
+    "id": "start",
+    "key": "start",
+    "name": "Start Rejasi",
+    "subtitle": "Kichik jamoalar uchun",
+    "monthlyFee": 200000,
+    "employeeLimit": 50,
+    "description": "50 tagacha xodim ishlaydigan kichik biznes va ofislar uchun.",
+    "isPopular": false,
+    "features": [
+      "50 tagacha xodim",
+      "Face ID & Davomat tizimi",
+      "Oylik tabel va kechikishlar hisobi"
+    ]
+  },
+  {
+    "id": "pro",
+    "key": "pro",
+    "name": "Biznes Pro",
+    "subtitle": "O'rta korxonalar uchun",
+    "monthlyFee": 1000000,
+    "employeeLimit": 200,
+    "description": "200 tagacha xodimi bo'lgan ishlab chiqarish va savdo kompaniyalari.",
+    "isPopular": true,
+    "features": [
+      "200 tagacha xodim",
+      "Face ID + GPS Mobil Ilova",
+      "Buxgalteriya, KPI & Jarimalar",
+      "Telegram Bot bildirishnomalari"
+    ]
+  },
+  {
+    "id": "enterprise",
+    "key": "enterprise",
+    "name": "Enterprise Cheksiz",
+    "subtitle": "Yirik korxonalar uchun",
+    "monthlyFee": 1500000,
+    "employeeLimit": 1000,
+    "description": "Cheksiz xodimlar, ko'p filialli korxonalar va yirik zavodlar.",
+    "isPopular": false,
+    "features": [
+      "Cheksiz xodimlar soni",
+      "Alohida ajratilgan Cloud / Server",
+      "1C va ERP integratsiyasi",
+      "24/7 Shaxsiy texnik muhandis"
+    ]
+  }
+]

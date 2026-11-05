@@ -1,0 +1,24 @@
+{
+  "users": {
+    "6890870537": {
+      "lang": "uz",
+      "role": "admin",
+      "emp_no": "ADMIN",
+      "name": "Jasurbek (Bosh Admin)",
+      "dept": "Inson Resurslari Boshqarmasi"
+    },
+    "7573188886": {
+      "lang": "uz",
+      "role": "admin",
+      "emp_no": "JASUR",
+      "name": "Homiy (Admin)",
+      "dept": "Boshqaruv",
+      "phone": "+998970504202"
+    }
+  },
+  "admins": [
+    6890870537,
+    7573188886
+  ],
+  "leave_requests": []
+}

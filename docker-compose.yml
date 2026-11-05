@@ -1,0 +1,63 @@
+name: EcosHR
+
+services:
+  hr_backend:
+    build: .
+    container_name: hr_backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:5190:8080"
+    volumes:
+      - ./backend/static/uploads:/usr/share/nginx/html/static/uploads:ro
+    depends_on:
+      - hr-api
+    networks:
+      hr-net:
+        aliases:
+          - hr_backend
+
+  hr-api:
+    build: ./backend
+    container_name: hr-api
+    restart: unless-stopped
+    environment:
+      - SERVER_HOST=0.0.0.0
+      - SERVER_PORT=5000
+      - DATABASE_URL=sqlite:////app/data/faceid.db
+      - ISUP_KEY=Ecos2026
+    volumes:
+      - ./backend/data:/app/data
+      - ./backend/static/uploads:/app/static/uploads
+      - ./backend/app:/app/app
+    networks:
+      - hr-net
+
+  hr-bot:
+    image: hrplatforma-hr-api
+    container_name: hr-bot
+    restart: unless-stopped
+    command: python -u /app/telegram_bot/run_bot.py
+    volumes:
+      - ./backend/data:/app/data
+      - ./backend/static/uploads:/app/static/uploads
+      - ./telegram_bot:/app/telegram_bot
+      - ./ecosHR.apk:/app/ecosHR.apk:ro
+    depends_on:
+      - hr-api
+    networks:
+      - hr-net
+
+  hr-tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: hr-tunnel
+    restart: always
+    command: tunnel --protocol http2 --no-autoupdate run --token eyJhIjoiMDI5NDc1MzY0YWNjNDEzY2Q2Y2YzNWVkOGU0MjEzNGIiLCJ0IjoiNTQ3YzNiYjMtOGJkMS00NDk1LTg5ZTMtMzhlMmIwNWMyYjA2IiwicyI6IlpUVTFPVGRpT0RNdE9XUTJPQzAwTURjNUxXRmlNMkl0WlRFME5EQTJZMk13TVdFMiJ9
+    depends_on:
+      - hr_backend
+    networks:
+      - hr-net
+
+networks:
+  hr-net:
+    driver: bridge

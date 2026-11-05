@@ -1,0 +1,22 @@
+[
+  {
+    "id": "comp-1",
+    "name": "ecosHR (Orient Tech MCHJ)",
+    "code": "orient-tech",
+    "subdomain": "orient",
+    "inn": "308761245",
+    "contactPerson": "Jasurbek",
+    "phone": "+998 90 123-45-67",
+    "email": "info@orient-tech.uz",
+    "plan": "pro",
+    "planName": "Enterprise Cheksiz",
+    "monthlyFee": 2500000,
+    "employeeCount": 0,
+    "employeeLimit": 200,
+    "status": "active",
+    "createdAt": "2026-01-15T09:00:00Z",
+    "expiresAt": "2027-01-15T23:59:59Z",
+    "lastPaymentDate": "",
+    "notes": "Asosiy faol korxona"
+  }
+]

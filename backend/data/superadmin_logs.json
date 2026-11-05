@@ -1,0 +1,66 @@
+[
+  {
+    "id": "log-1793712545190",
+    "time": "2026-11-03 13:29:05",
+    "action": "APP_INFO_UPDATE",
+    "title": "Ilova va yordam ma'lumotlari yangilandi",
+    "details": "Superadmin mobil ilova haqidagi ma'lumotlar va yordam savollarini yangiladi",
+    "type": "info"
+  },
+  {
+    "id": "log-1793604108049",
+    "time": "2026-11-02 07:21:48",
+    "action": "PLAN_CHANGE",
+    "title": "Tarif o'zgartirildi: ecosHR (Orient Tech MCHJ) -> Biznes Pro",
+    "details": "Eski: enterprise -> Yangi: pro (2,500,000 so'm/oy, 200 xodim)",
+    "type": "success"
+  },
+  {
+    "id": "log-1793603657562",
+    "time": "2026-11-02 07:14:17",
+    "action": "LOGIN",
+    "title": "Superadmin panelga kirildi",
+    "details": "Foydalanuvchi: superadmin",
+    "type": "auth"
+  },
+  {
+    "id": "log-1793603074757",
+    "time": "2026-11-02 07:04:34",
+    "action": "PLAN_UPDATED",
+    "title": "Tarif rejasi yangilandi: Enterprise Cheksiz",
+    "details": "Yangi summa: 1 500 000 so'm | Limit: 1000 xodim",
+    "type": "info"
+  },
+  {
+    "id": "log-1793603057803",
+    "time": "2026-11-02 07:04:17",
+    "action": "PLAN_UPDATED",
+    "title": "Tarif rejasi yangilandi: Biznes Pro",
+    "details": "Yangi summa: 1 000 000 so'm | Limit: 200 xodim",
+    "type": "info"
+  },
+  {
+    "id": "log-1793603042884",
+    "time": "2026-11-02 07:04:02",
+    "action": "PLAN_UPDATED",
+    "title": "Tarif rejasi yangilandi: Start Rejasi",
+    "details": "Yangi summa: 200 000 so'm | Limit: 50 xodim",
+    "type": "info"
+  },
+  {
+    "id": "log-1793596904086",
+    "time": "2026-11-02 05:21:44",
+    "action": "LOGIN",
+    "title": "Superadmin panelga kirildi",
+    "details": "Foydalanuvchi: superadmin",
+    "type": "auth"
+  },
+  {
+    "id": "log-init",
+    "time": "2026-11-02 10:15:00",
+    "action": "INIT",
+    "title": "Superadmin platformasi ishga tushirildi",
+    "details": "ecosHR Master Hub boshqaruv tizimi faol",
+    "type": "info"
+  }
+]

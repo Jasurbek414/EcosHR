@@ -1,0 +1,37 @@
+{
+  "about": {
+    "title": "EcosHR Platformasi",
+    "version": "v2.8.5 Enterprise",
+    "tagline": "Avtomatlashtirilgan HR va Biometrik Face ID Tizimi",
+    "description": "EcosHR — korxona xodimlarini boshqarish, Hikvision biometrik Face ID terminallari orqali real-vaqt davomati, oylik tabel va vedomostlar tizimi.",
+    "website": "https://hr.ecos.uz",
+    "telegram": "@ecosHR_bot",
+    "phone": "+998 90 123-45-67",
+    "email": "support@ecos.uz",
+    "copyright": "© 2026 EcosHR Enterprise. Barcha huquqlar himoyalangan."
+  },
+  "help": {
+    "support_title": "Mijozlarni qo‘llab-quvvatlash xizmati",
+    "support_phone": "+998 71 200-00-00",
+    "support_telegram": "https://t.me/ecoshr_support",
+    "work_hours": "Dushanba - Shanba, 09:00 - 18:00",
+    "faqs": [
+      {
+        "q": "Face ID terminalini qanday ulash mumkin?",
+        "a": "Terminal sozlamalariga kirib, ISUP 5.0 bo'limida server IP manzilini (hr.ecos.uz) va berilgan terminal ID hamda kalitni kiriting."
+      },
+      {
+        "q": "Davomat vaqtida hisoblanmay qolsa nima qilish kerak?",
+        "a": "Terminal tarmoqqa ulanganini tekshiring va Mobil ilovadagi 'Check Terminal' tugmasini bosing."
+      },
+      {
+        "q": "Yangi xodim qanday qo‘shiladi?",
+        "a": "Bosh ekrandagi '+ Xodim qo‘shish' yoki 'Xodimlar' bo‘limidan yangi xodim ma'lumotlarini kiriting va yuz rasmini yuklang."
+      },
+      {
+        "q": "Tabel va oylik vedomost qayerdan olinadi?",
+        "a": "Bosh ekrandagi 'Oylik Tabel' yoki 'Buxgalteriya' bo‘limi orqali Excel formatda yuklab olishingiz mumkin."
+      }
+    ]
+  }
+}

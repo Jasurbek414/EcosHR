@@ -1,0 +1,15 @@
+{
+  "users": {
+    "6890870537": {
+      "lang": "uz",
+      "role": "admin",
+      "emp_no": "ADMIN",
+      "name": "Jasurbek (Bosh Admin)",
+      "dept": "Inson Resurslari Boshqarmasi"
+    }
+  },
+  "admins": [
+    6890870537
+  ],
+  "leave_requests": []
+}

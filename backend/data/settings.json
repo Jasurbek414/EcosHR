@@ -1,0 +1,98 @@
+{
+  "admin_profile": {
+    "domain": "orient-tech",
+    "username": "admin_malika",
+    "fullName": "Jasurbek",
+    "role": "Bosh HR Menejer (Admin)",
+    "roleKey": "admin",
+    "avatar": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80",
+    "permissions": [
+      "all"
+    ],
+    "token": "echr_X5K3eCYyhD0564GLzLScYgjB7WXpU0Tm_1793433312022",
+    "loginTime": "2026-10-31T07:55:12.022Z",
+    "expiresAt": 1794038112022,
+    "department": "Inson Resurslari Boshqarmasi",
+    "phone": "+998 (90) 123-45-67",
+    "email": "m.rahimova@orient-tech.uz",
+    "twoFactorEnabled": true
+  },
+  "departments": [
+    {
+      "id": "dep-1",
+      "name": "Dasturlash va IT",
+      "code": "IT",
+      "head": "Jasurbek",
+      "employeeCount": 8,
+      "color": "#3B82F6"
+    },
+    {
+      "id": "dep-2",
+      "name": "Buxgalteriya va Moliya",
+      "code": "ACC",
+      "head": "Nilufar Shokirova",
+      "employeeCount": 4,
+      "color": "#10B981"
+    },
+    {
+      "id": "dep-3",
+      "name": "Inson Resurslari (HR)",
+      "code": "HR",
+      "head": "Malika Rahimova",
+      "employeeCount": 3,
+      "color": "#8B5CF6"
+    },
+    {
+      "id": "dep-4",
+      "name": "Marketing va Sotuv",
+      "code": "MKT",
+      "head": "Sardor Alimov",
+      "employeeCount": 6,
+      "color": "#F59E0B"
+    },
+    {
+      "id": "dep-5",
+      "name": "Logistika va Xarid",
+      "code": "LOG",
+      "head": "Bekzod Umarov",
+      "employeeCount": 5,
+      "color": "#EC4899"
+    }
+  ],
+  "telegram_bot": {
+    "enabled": true,
+    "bot_token": "9095614777:AAENAEt14c6dZDGCGxoP1z8EymUmZw4va44",
+    "notify_on_late": true,
+    "notify_on_entry": false,
+    "admin_chat_ids": []
+  },
+  "devices": [],
+  "companies": [
+    {
+      "id": "comp_1793702073",
+      "name": "Akfa Medline",
+      "domain": "akfa-medline",
+      "username": "akfa_admin",
+      "password": "password123",
+      "phone": "+998901112233",
+      "plan": "trial_7_days",
+      "created_at": "2026-11-03T10:34:33.002716",
+      "trial_expires_at": "10.11.2026",
+      "trial_days": 7,
+      "status": "active"
+    },
+    {
+      "id": "comp_1793704823",
+      "name": "Homiy",
+      "domain": "homiy",
+      "username": "jasur",
+      "password": "Admin@123",
+      "phone": "+998970504202",
+      "plan": "trial_7_days",
+      "created_at": "2026-11-03T11:20:23.083198",
+      "trial_expires_at": "10.11.2026",
+      "trial_days": 7,
+      "status": "active"
+    }
+  ]
+}
