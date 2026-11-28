@@ -4,10 +4,10 @@
     "version": "v2.8.5 Enterprise",
     "tagline": "Avtomatlashtirilgan HR va Biometrik Face ID Tizimi",
     "description": "EcosHR — korxona xodimlarini boshqarish, Hikvision biometrik Face ID terminallari orqali real-vaqt davomati, oylik tabel va vedomostlar tizimi.",
-    "website": "https://hr.ecos.uz",
+    "website": "https://ecoshr.uz",
     "telegram": "@ecosHR_bot",
     "phone": "+998 90 123-45-67",
-    "email": "support@ecos.uz",
+    "email": "support@ecoshr.uz",
     "copyright": "© 2026 EcosHR Enterprise. Barcha huquqlar himoyalangan."
   },
   "help": {
@@ -18,7 +18,7 @@
     "faqs": [
       {
         "q": "Face ID terminalini qanday ulash mumkin?",
-        "a": "Terminal sozlamalariga kirib, ISUP 5.0 bo'limida server IP manzilini (hr.ecos.uz) va berilgan terminal ID hamda kalitni kiriting."
+        "a": "Terminal sozlamalariga kirib, ISUP 5.0 bo'limida server IP manzilini (ecoshr.uz) va berilgan terminal ID hamda kalitni kiriting."
       },
       {
         "q": "Davomat vaqtida hisoblanmay qolsa nima qilish kerak?",

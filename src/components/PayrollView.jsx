@@ -340,7 +340,7 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
       id: "JRM-2026-001",
       employeeId: "1",
       employeeName: "Muhammadjon Boltabaev",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/1.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg",
       department: "Rahbariyat",
       reason: "Kechikish (25 daqiqa)",
       type: "Kechikish",
@@ -354,7 +354,7 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
       id: "JRM-2026-002",
       employeeId: "5115770233",
       employeeName: "Dedaxojayev Shokirjon",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/5115770233.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg",
       department: "Mutaxassislar",
       reason: "Ichki tartib qoidasini buzish",
       type: "Intizom",
@@ -368,7 +368,7 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
       id: "JRM-2026-003",
       employeeId: "6346500818",
       employeeName: "Jamshit Muzaffarov",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/6346500818.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/6346500818.jpg",
       department: "Muhandislik",
       reason: "Kechikish (40 daqiqa)",
       type: "Kechikish",
@@ -585,7 +585,7 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
       name: emp.name || emp.full_name || "Xodim",
       role: emp.role || "Mutaxassis",
       department: emp.department || "Boshqaruv",
-      avatar: emp.avatar || emp.photo_url || `https://hr.ecos.uz/static/uploads/faces/${emp.id}.jpg`,
+      avatar: emp.avatar || emp.photo_url || `https://api.ecoshr.uz/static/uploads/faces/${emp.id}.jpg`,
       workMode: workMode,
       dailyRate: dailyRate,
       hourlyRate: hourlyRate,
@@ -1175,7 +1175,7 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
                               <img 
                                 src={rec.avatar} 
                                 alt={rec.name} 
-                                onError={(e) => { e.target.src = "https://hr.ecos.uz/static/uploads/faces/1.jpg"; }}
+                                onError={(e) => { e.target.src = "https://api.ecoshr.uz/static/uploads/faces/1.jpg"; }}
                                 className="w-8 h-8 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10 shrink-0" 
                               />
                               <div className="min-w-0">
@@ -2024,7 +2024,7 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
                 <img 
                   src={editingPayrollRecord.avatar} 
                   alt="" 
-                  onError={(e) => { e.target.src = "https://hr.ecos.uz/static/uploads/faces/1.jpg"; }}
+                  onError={(e) => { e.target.src = "https://api.ecoshr.uz/static/uploads/faces/1.jpg"; }}
                   className="w-10 h-10 rounded-xl object-cover ring-2 ring-indigo-500/20" 
                 />
                 <div>

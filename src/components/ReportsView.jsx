@@ -82,9 +82,9 @@ export default function ReportsView({ employees = [] }) {
       }));
     }
     return [
-      { name: "Muhammadjon Boltabaev", role: "Bosh Ijrochi Direktor", score: 100, ontime: '100%', avatar: "https://hr.ecos.uz/static/uploads/faces/1.jpg" },
-      { name: "Dedaxojayev Shokirjon", role: "Bosh Mutaxassis", score: 98, ontime: '99%', avatar: "https://hr.ecos.uz/static/uploads/faces/5115770233.jpg" },
-      { name: "Jamshit Muzaffarov", role: "Muhandis", score: 97, ontime: '98%', avatar: "https://hr.ecos.uz/static/uploads/faces/6346500818.jpg" },
+      { name: "Muhammadjon Boltabaev", role: "Bosh Ijrochi Direktor", score: 100, ontime: '100%', avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg" },
+      { name: "Dedaxojayev Shokirjon", role: "Bosh Mutaxassis", score: 98, ontime: '99%', avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg" },
+      { name: "Jamshit Muzaffarov", role: "Muhandis", score: 97, ontime: '98%', avatar: "https://api.ecoshr.uz/static/uploads/faces/6346500818.jpg" },
       { name: "Alisher Rasulov", role: "Yetakchi dasturchi", score: 96, ontime: '98%', avatar: null }
     ];
   }, [employees]);

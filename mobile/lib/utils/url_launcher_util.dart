@@ -20,6 +20,6 @@ class UrlLauncherUtil {
   }
 
   static Future<bool> openWebPortal() async {
-    return await openUrl('https://hr.ecos.uz');
+    return await openUrl('https://ecoshr.uz');
   }
 }

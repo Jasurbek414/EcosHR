@@ -149,7 +149,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Web: https://hr.ecos.uz orqali ham to‘liq boshqarishingiz mumkin.',
+                          'Web: https://ecoshr.uz orqali ham to‘liq boshqarishingiz mumkin.',
                           style: TextStyle(fontSize: 11.5, color: Color(0xFF047857), fontWeight: FontWeight.w600),
                         ),
                       ),

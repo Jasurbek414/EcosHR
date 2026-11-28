@@ -270,7 +270,7 @@ export default function SuperAdminLogin({ onLoginSuccess, onGoBack }) {
             className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors py-2 px-3 rounded-lg hover:bg-slate-200/50 dark:hover:bg-slate-900/60 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Tashkilot xodimlari kabinetiga qaytish (hr.ecos.uz)</span>
+            <span>Tashkilot xodimlari kabinetiga qaytish (ecoshr.uz)</span>
           </button>
         </div>
 

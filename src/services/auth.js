@@ -45,7 +45,7 @@ const DEFAULT_SYSTEM_ACCOUNTS = {
     fullName: 'Muhammadjon Boltabaev',
     role: 'Bosh Ijrochi Direktor (CEO)',
     roleKey: 'ceo',
-    avatar: 'https://hr.ecos.uz/static/uploads/faces/1.jpg',
+    avatar: 'https://ecoshr.uz/static/uploads/faces/1.jpg',
     permissions: ['dashboard', 'xodimlar', 'davomat', 'buxgalteriya', 'hisobotlar', 'faceid', 'sozlamalar']
   },
   buxgalter_nilufar: {

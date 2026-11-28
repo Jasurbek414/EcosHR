@@ -4,6 +4,7 @@ from app.models.models import db, User, AccessLog
 import os
 import json
 import datetime
+import time
 import re
 
 device_bp  = Blueprint("device", __name__)
@@ -104,12 +105,36 @@ def ping():
 
 @device_bp.route("/api/device/info", methods=["GET"])
 def device_info():
-    """Qurilma ma'lumotlari - Kompaniyaga mos"""
+    """Qurilma ma'lumotlari - ISUP 5.0 va Kompaniyaga mos"""
+    from flask import current_app
     domain = _get_current_domain()
     settings = _load_settings()
     all_devices = settings.get("devices", [])
-    comp_devices = [d for d in all_devices if d.get("domain", "orient-tech") == domain]
+    
+    # 1. Agar ISUP 5.0 orqali ulangan aktiv terminal bo'lsa
+    isup_server = getattr(current_app, "isup_server", None)
+    if isup_server and isup_server.connected_devices:
+        online_devs = list(isup_server.connected_devices.values())
+        if online_devs:
+            active_dev = online_devs[0]
+            return jsonify({
+                "success": True,
+                "has_devices": True,
+                "data": {
+                    "DeviceInfo": {
+                        "deviceName": active_dev.get("name", "Hikvision MinMoe Face ID"),
+                        "model": active_dev.get("model", "DS-K1T673DX"),
+                        "firmwareVersion": "V4.10.0",
+                        "serialNumber": active_dev.get("serialNumber", ""),
+                        "deviceType": "ACS",
+                        "macAddress": "",
+                        "protocol": "ISUP 5.0 (EHome 5.0)",
+                        "status": "online"
+                    }
+                }
+            })
 
+    comp_devices = [d for d in all_devices if d.get("domain", "orient-tech") == domain]
     if not comp_devices:
         return jsonify({
             "success": False,
@@ -304,9 +329,52 @@ def delete_device(dev_id):
 
 @device_bp.route("/api/devices/<dev_id>/open_door", methods=["POST"])
 def open_device_door(dev_id):
-    """Tanlangan Face ID terminal eshigini ochish"""
+    """Tanlangan Face ID terminal eshigini ochish (ISUP va ISAPI)"""
+    from flask import current_app
+    isup_server = getattr(current_app, "isup_server", None)
+    if isup_server:
+        isup_res = isup_server.open_door(dev_id)
+        if isup_res.get("success"):
+            return jsonify({"success": True, "message": f"{dev_id} terminal eshigi ISUP orqali ochildi", "isup": True})
+    
     res = hik.open_door()
     return jsonify({"success": True, "message": f"{dev_id} terminal eshigi ochildi", "raw": res})
+
+@device_bp.route("/api/isup/status", methods=["GET"])
+def isup_status():
+    """ISUP 5.0 serverining to'liq holati va ulangan terminallar"""
+    from flask import current_app
+    isup_server = getattr(current_app, "isup_server", None)
+    if not isup_server:
+        return jsonify({
+            "success": False,
+            "running": False,
+            "message": "ISUP 5.0 serveri initsializatsiya qilinmagan"
+        })
+    
+    online_devices = isup_server.get_online_devices()
+    return jsonify({
+        "success": True,
+        "running": isup_server.running,
+        "cms_port": isup_server.cms_port,
+        "alarm_port": isup_server.alarm_port,
+        "isup_key": isup_server.key,
+        "online_count": len(online_devices),
+        "devices": [
+            {
+                "id": d.get("id"),
+                "name": d.get("name"),
+                "model": d.get("model"),
+                "serialNumber": d.get("serialNumber"),
+                "ip": d.get("ip"),
+                "port": d.get("port"),
+                "status": d.get("status"),
+                "protocol": "ISUP 5.0 (EHome 5.0)",
+                "last_seen_sec": int(time.time() - d.get("last_seen", time.time()))
+            }
+            for d in online_devices
+        ]
+    })
 
 @device_bp.route("/api/devices/<dev_id>/ping", methods=["POST", "GET"])
 def ping_device(dev_id):
@@ -884,10 +952,10 @@ def get_system_app_info():
             "version": "v2.8.5 Enterprise",
             "tagline": "Avtomatlashtirilgan HR va Biometrik Face ID Tizimi",
             "description": "EcosHR — korxona xodimlarini boshqarish, Hikvision biometrik Face ID terminallari orqali real-vaqt davomati, oylik tabel va vedomostlar tizimi.",
-            "website": "https://hr.ecos.uz",
+            "website": "https://ecoshr.uz",
             "telegram": "@ecosHR_bot",
             "phone": "+998 90 123-45-67",
-            "email": "support@ecos.uz",
+            "email": "support@ecoshr.uz",
             "copyright": "© 2026 EcosHR Enterprise. Barcha huquqlar himoyalangan."
         },
         "help": {
@@ -898,7 +966,7 @@ def get_system_app_info():
             "faqs": [
                 {
                     "q": "Face ID terminalini qanday ulash mumkin?",
-                    "a": "Terminal sozlamalariga kirib, ISUP 5.0 bo'limida server IP manzilini (hr.ecos.uz) va berilgan terminal ID hamda kalitni kiriting."
+                    "a": "Terminal sozlamalariga kirib, ISUP 5.0 bo'limida server IP manzilini (ecoshr.uz) va berilgan terminal ID hamda kalitni kiriting."
                 }
             ]
         }
@@ -1181,8 +1249,8 @@ def register_trial():
         "token": token,
         "user": user_data,
         "trial_expires": trial_expires.strftime("%d.%m.%Y"),
-        "web_url": "https://hr.ecos.uz",
-        "app_download_url": "https://hr.ecos.uz/static/uploads/ecosHR.apk"
+        "web_url": "https://ecoshr.uz",
+        "app_download_url": "https://ecoshr.uz/static/uploads/ecosHR.apk"
     })
 
 

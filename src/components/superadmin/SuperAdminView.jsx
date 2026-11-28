@@ -153,7 +153,7 @@ export default function SuperAdminView({ superUser, onLogout, onGoToTenant }) {
       version: 'v2.8.5 Enterprise',
       tagline: 'Avtomatlashtirilgan HR va Biometrik Face ID Tizimi',
       description: 'EcosHR — korxona xodimlarini boshqarish, Hikvision biometrik Face ID terminallari orqali real-vaqt davomati, oylik tabel va vedomostlar tizimi.',
-      website: 'https://hr.ecos.uz',
+      website: 'https://ecoshr.uz',
       telegram: '@ecosHR_bot',
       phone: '+998 90 123-45-67',
       email: 'support@ecos.uz',
@@ -167,7 +167,7 @@ export default function SuperAdminView({ superUser, onLogout, onGoToTenant }) {
       faqs: [
         {
           q: 'Face ID terminalini qanday ulash mumkin?',
-          a: 'Terminal sozlamalariga kirib, ISUP 5.0 bo‘limida server IP manzilini (hr.ecos.uz) va berilgan terminal ID hamda kalitni kiriting.'
+          a: 'Terminal sozlamalariga kirib, ISUP 5.0 bo‘limida server IP manzilini (ecoshr.uz) va berilgan terminal ID hamda kalitni kiriting.'
         }
       ]
     }
@@ -1690,7 +1690,7 @@ export default function SuperAdminView({ superUser, onLogout, onGoToTenant }) {
                           ...appInfoForm,
                           about: { ...appInfoForm.about, website: e.target.value }
                         })}
-                        placeholder="https://hr.ecos.uz"
+                        placeholder="https://ecoshr.uz"
                         className="w-full px-4 py-2.5 bg-slate-50 dark:bg-white/[0.03] border border-slate-300 dark:border-white/[0.08] rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 font-mono"
                       />
                     </div>

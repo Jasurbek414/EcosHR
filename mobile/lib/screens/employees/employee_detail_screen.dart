@@ -115,7 +115,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
                     radius: 36,
                     backgroundColor: AppConstants.primaryBlue.withOpacity(0.15),
                     backgroundImage: (_emp.faceImage != null && _emp.faceImage!.isNotEmpty)
-                        ? NetworkImage('https://hr.ecos.uz/${_emp.faceImage}')
+                        ? NetworkImage(_emp.faceImage!.startsWith('http') ? _emp.faceImage! : 'https://api.ecoshr.uz/${_emp.faceImage}')
                         : null,
                     child: (_emp.faceImage == null || _emp.faceImage!.isEmpty)
                         ? Text(

@@ -116,7 +116,7 @@ export default function AttendanceView({
       id: "ARZ-2026-101",
       employeeId: "1",
       employeeName: "Muhammadjon Boltabaev",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/1.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg",
       role: "Bosh Ijrochi Direktor (CEO)",
       department: "Boshqaruv",
       type: "Mehnat ta'tili (Yillik)",
@@ -133,7 +133,7 @@ export default function AttendanceView({
       id: "ARZ-2026-102",
       employeeId: "5115770233",
       employeeName: "Dedaxojayev Shokirjon",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/5115770233.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg",
       role: "Bosh Mutaxassis",
       department: "Axborot Texnologiyalari",
       type: "Kasallik varaqasi",
@@ -150,7 +150,7 @@ export default function AttendanceView({
       id: "ARZ-2026-103",
       employeeId: "6346500818",
       employeeName: "Jamshit Muzaffarov",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/6346500818.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/6346500818.jpg",
       role: "Muhandis",
       department: "Texnik Bo'lim",
       type: "O'z hisobidan ta'til",
@@ -167,7 +167,7 @@ export default function AttendanceView({
       id: "ARZ-2026-104",
       employeeId: "6759855230",
       employeeName: "Abdurasul Kholdorov",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/6759855230.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/6759855230.jpg",
       role: "Bosh Mutaxassis",
       department: "Moliya & Buxgalteriya",
       type: "Mehnat ta'tili (Qisqa)",
@@ -184,7 +184,7 @@ export default function AttendanceView({
       id: "ARZ-2026-105",
       employeeId: "6950583325",
       employeeName: "Sarvarbek Akhmedov",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/6950583325.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/6950583325.jpg",
       role: "Xodim",
       department: "Savdo & Mijozlar",
       type: "Xizmat safari (Komandirovka)",
@@ -247,7 +247,7 @@ export default function AttendanceView({
       employeeName: "Dedaxojayev Shokirjon",
       role: "Bosh Mutaxassis",
       department: "Axborot Texnologiyalari",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/5115770233.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg",
       reasonCategory: "Tibbiy ma'lumotnoma",
       dates: "28-okt - 31-okt (3 kun)",
       durationText: "3 ish kuni (24 soat)",
@@ -264,7 +264,7 @@ export default function AttendanceView({
       employeeName: "Muhammadjon Boltabaev",
       role: "Bosh Ijrochi Direktor (CEO)",
       department: "Boshqaruv",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/1.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg",
       reasonCategory: "Xizmat safari (Komandirovka)",
       dates: "25-okt - 27-okt (2 kun)",
       durationText: "2 ish kuni (16 soat)",
@@ -281,7 +281,7 @@ export default function AttendanceView({
       employeeName: "Jamshit Muzaffarov",
       role: "Muhandis",
       department: "Texnik Bo'lim",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/6346500818.jpg",
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/6346500818.jpg",
       reasonCategory: "Oilaviy sharoit (To'y/Motam)",
       dates: "04-noy - 06-noy (3 kun)",
       durationText: "3 ish kuni (24 soat)",
@@ -424,9 +424,9 @@ export default function AttendanceView({
   // Xodimlar davomatini hisoblash va modellash (Tabel ma'lumotlari)
   const timesheetList = useMemo(() => {
     const list = employees && employees.length > 0 ? employees : [
-      { id: '1', name: "Muhammadjon Boltabaev", role: "Bosh Ijrochi Direktor (CEO)", department: "Boshqaruv", avatar: "https://hr.ecos.uz/static/uploads/faces/1.jpg" },
-      { id: '5115770233', name: "Dedaxojayev Shokirjon", role: "Bosh Mutaxassis", department: "Axborot Texnologiyalari", avatar: "https://hr.ecos.uz/static/uploads/faces/5115770233.jpg" },
-      { id: '6346500818', name: "Jamshit Muzaffarov", role: "Bosh Muhandis", department: "Texnik Bo'lim", avatar: "https://hr.ecos.uz/static/uploads/faces/6346500818.jpg" }
+      { id: '1', name: "Muhammadjon Boltabaev", role: "Bosh Ijrochi Direktor (CEO)", department: "Boshqaruv", avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg" },
+      { id: '5115770233', name: "Dedaxojayev Shokirjon", role: "Bosh Mutaxassis", department: "Axborot Texnologiyalari", avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg" },
+      { id: '6346500818', name: "Jamshit Muzaffarov", role: "Bosh Muhandis", department: "Texnik Bo'lim", avatar: "https://api.ecoshr.uz/static/uploads/faces/6346500818.jpg" }
     ];
 
     return list.map((emp, empIdx) => {
@@ -797,7 +797,7 @@ export default function AttendanceView({
       name: "Xodim",
       role: "Xodim",
       department: "Bo'lim",
-      avatar: "https://hr.ecos.uz/static/uploads/faces/default.jpg"
+      avatar: "https://api.ecoshr.uz/static/uploads/faces/default.jpg"
     };
 
     const start = new Date(newRequestForm.startDate || Date.now());
@@ -808,7 +808,7 @@ export default function AttendanceView({
       id: `ARZ-2026-${Math.floor(100 + Math.random() * 900)}`,
       employeeId: emp.id,
       employeeName: emp.name,
-      avatar: emp.avatar || `https://hr.ecos.uz/static/uploads/faces/${emp.id}.jpg`,
+      avatar: emp.avatar || `https://api.ecoshr.uz/static/uploads/faces/${emp.id}.jpg`,
       role: emp.role || "Xodim",
       department: emp.department || "Bo'lim",
       type: newRequestForm.type,
@@ -978,7 +978,7 @@ export default function AttendanceView({
       name: 'Xodim',
       role: 'Mutaxassis',
       department: "Boshqaruv",
-      avatar: 'https://hr.ecos.uz/static/uploads/faces/1.jpg'
+      avatar: 'https://api.ecoshr.uz/static/uploads/faces/1.jpg'
     };
 
     const newDocId = `SBB-2026-${String(excusedAbsences.length + 1).padStart(3, '0')}`;
@@ -992,7 +992,7 @@ export default function AttendanceView({
       employeeName: emp.name,
       role: emp.role || 'Mutaxassis',
       department: emp.department || 'Boshqaruv',
-      avatar: emp.avatar || `https://hr.ecos.uz/static/uploads/faces/${emp.id}.jpg`,
+      avatar: emp.avatar || `https://api.ecoshr.uz/static/uploads/faces/${emp.id}.jpg`,
       reasonCategory: newSababliForm.reasonCategory,
       dates: datesText,
       durationText: `${newSababliForm.durationDays || 3} ish kuni (${(newSababliForm.durationDays || 3) * 8} soat)`,
@@ -1694,7 +1694,7 @@ export default function AttendanceView({
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
                 <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span>hr.ecos.uz ISUP 5.0 Onlayn</span>
+                <span>api.ecoshr.uz ISUP 5.0 Onlayn</span>
               </div>
               <button
                 onClick={loadLogs}
@@ -1944,7 +1944,7 @@ export default function AttendanceView({
                       <img 
                         src={req.avatar} 
                         alt="" 
-                        onError={(e) => { e.target.src = "https://hr.ecos.uz/static/uploads/faces/1.jpg"; }}
+                        onError={(e) => { e.target.src = "https://api.ecoshr.uz/static/uploads/faces/1.jpg"; }}
                         className="w-12 h-12 rounded-2xl object-cover ring-2 ring-slate-100 dark:ring-white/10 shrink-0 mt-0.5 shadow-2xs"
                       />
                       <div className="min-w-0 flex-1">
@@ -2284,7 +2284,7 @@ export default function AttendanceView({
                       <img 
                         src={item.avatar} 
                         alt="" 
-                        onError={(e) => { e.target.src = "https://hr.ecos.uz/static/uploads/faces/1.jpg"; }}
+                        onError={(e) => { e.target.src = "https://api.ecoshr.uz/static/uploads/faces/1.jpg"; }}
                         className="w-12 h-12 rounded-2xl object-cover ring-2 ring-slate-100 dark:ring-white/10 shrink-0 mt-0.5 shadow-2xs"
                       />
                       <div className="min-w-0 flex-1">

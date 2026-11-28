@@ -5,14 +5,14 @@ class AppConstants {
   static const String appVersion = 'v2.4 Enterprise';
   
   // Standart API Manzillari
-  static const String defaultApiUrl = 'https://hr.ecos.uz/api';
+  static const String defaultApiUrl = 'https://api.ecoshr.uz/api';
   static const String localApiUrl = 'http://10.0.2.2:8080/api';
   static const String defaultDomain = 'orient-tech';
 
-  // Face ID Terminal sozlamalari
+  // Face ID Terminal sozlamalari (ISUP 5.0)
   static const String defaultTerminalIp = '192.168.23.51';
-  static const String defaultServerIp = 'hr.ecos.uz';
-  static const int defaultIsupPort = 5180;
+  static const String defaultServerIp = 'ecoshr.uz';
+  static const int defaultIsupPort = 7660;
   static const String defaultIsupKey = 'Ecos2026';
 
   // Ranglar palitrasi

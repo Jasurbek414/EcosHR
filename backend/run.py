@@ -10,8 +10,9 @@ if __name__ == "__main__":
     isup_key = os.getenv("ISUP_KEY", "isup2026")
     
     # ISUP 5.0 TCP Serverni ishga tushirish (7660 va 7661 portlarda)
-    isup_server = ISUP5Server(key=isup_key, socketio=socketio)
+    isup_server = ISUP5Server(key=isup_key, socketio=socketio, app=app)
     isup_server.start()
+    app.isup_server = isup_server
     
     print(f"""
 ╔══════════════════════════════════════════╗

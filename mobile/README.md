@@ -1,6 +1,6 @@
 # ecosHR Mobile — Rasmiy Flutter Mobil Ilovasi
 
-Ushbu ilova **ecosHR** korporativ platformasining to'liq mustaqil ishlay oluvchi va Web platforma (`https://hr.ecos.uz`) bilan yagona backend orqali sinxronlashuvchi Flutter mobil ilovasi hisoblanadi.
+Ushbu ilova **ecosHR** korporativ platformasining to'liq mustaqil ishlay oluvchi va Web platforma (`https://ecoshr.uz`) bilan yagona backend orqali sinxronlashuvchi Flutter mobil ilovasi hisoblanadi.
 
 ---
 
@@ -49,7 +49,7 @@ Ushbu ilova **ecosHR** korporativ platformasining to'liq mustaqil ishlay oluvchi
 
 8. **Face ID Sozlash Parametrlari:**
    - Protokol: `ISUP 5.0 (EHome)`
-   - Server IP: `hr.ecos.uz`
+   - Server IP: `ecoshr.uz`
    - Server Port: `5180`
    - Maxfiy kalit (Key): `Ecos2026`
 

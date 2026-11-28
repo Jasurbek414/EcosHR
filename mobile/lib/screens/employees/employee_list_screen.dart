@@ -205,7 +205,7 @@ class EmployeeListScreen extends StatelessWidget {
               radius: 26,
               backgroundColor: AppConstants.primaryBlue.withOpacity(0.12),
               backgroundImage: (emp.faceImage != null && emp.faceImage!.isNotEmpty)
-                  ? NetworkImage('https://hr.ecos.uz/${emp.faceImage}')
+                  ? NetworkImage(emp.faceImage!.startsWith('http') ? emp.faceImage! : 'https://api.ecoshr.uz/${emp.faceImage}')
                   : null,
               child: (emp.faceImage == null || emp.faceImage!.isEmpty)
                   ? Text(

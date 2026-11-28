@@ -887,7 +887,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final appVersion = about?['version'] ?? 'Versiya v2.8.5 Enterprise';
     final appDesc = about?['description'] ??
         'EcosHR — korxona xodimlarini boshqarish, Hikvision biometrik Face ID terminallari orqali real-vaqt davomati, oylik tabel va vedomostlar tizimi.';
-    final appWebsite = about?['website'] ?? 'https://hr.ecos.uz';
+    final appWebsite = about?['website'] ?? 'https://ecoshr.uz';
     final appTelegram = about?['telegram'] ?? '@ecosHR_bot';
     final appPhone = about?['phone'] ?? '+998 90 123-45-67';
 
@@ -1015,7 +1015,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final faqs = (help?['faqs'] as List<dynamic>?) ?? [
       {
         'q': 'Face ID terminalini qanday ulash mumkin?',
-        'a': 'Terminal sozlamalariga kirib, ISUP 5.0 bo‘limida server IP manzilini (hr.ecos.uz) va berilgan terminal ID hamda kalitni kiriting.'
+        'a': 'Terminal sozlamalariga kirib, ISUP 5.0 bo‘limida server IP manzilini (ecoshr.uz) va berilgan terminal ID hamda kalitni kiriting.'
       },
       {
         'q': 'Davomat vaqtida hisoblanmay qolsa nima qilish kerak?',

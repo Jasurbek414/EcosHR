@@ -1118,7 +1118,7 @@ class _FaceIdStatusScreenState extends State<FaceIdStatusScreen> {
             ),
             child: Column(
               children: [
-                _buildParamRow('Server Manzili:', 'hr.ecos.uz'),
+                _buildParamRow('Server Manzili:', 'ecoshr.uz'),
                 const SizedBox(height: 8),
                 _buildParamRow('ISUP 5.0 Port:', '7660'),
                 const SizedBox(height: 8),

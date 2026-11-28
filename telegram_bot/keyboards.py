@@ -80,10 +80,10 @@ def get_admin_inline_menu(lang="uz"):
     )
     markup.row(
         InlineKeyboardButton("🏢 Kompaniya ma'lumotlari", callback_data="admin_company"),
-        InlineKeyboardButton("🌐 Web Platforma ↗️", url="https://hr.ecos.uz")
+        InlineKeyboardButton("🌐 Web Platforma ↗️", url="https://ecoshr.uz")
     )
     markup.row(
-        InlineKeyboardButton("📲 Mobil ilovani yuklab olish ↗️", url="https://hr.ecos.uz/static/uploads/ecosHR.apk"),
+        InlineKeyboardButton("📲 Mobil ilovani yuklab olish ↗️", url="https://ecoshr.uz/static/uploads/ecosHR.apk"),
         InlineKeyboardButton("🌐 Tilni o'zgartirish", callback_data="menu_lang")
     )
     markup.row(
@@ -104,10 +104,10 @@ def get_employee_inline_menu(lang="uz", is_admin=False):
     )
     markup.row(
         InlineKeyboardButton("📝 Ta'til / Javob arizasi", callback_data="emp_leave"),
-        InlineKeyboardButton("📲 Mobil ilova (APK) ↗️", url="https://hr.ecos.uz/static/uploads/ecosHR.apk")
+        InlineKeyboardButton("📲 Mobil ilova (APK) ↗️", url="https://ecoshr.uz/static/uploads/ecosHR.apk")
     )
     markup.row(
-        InlineKeyboardButton("🌐 Web Platforma ↗️", url="https://hr.ecos.uz"),
+        InlineKeyboardButton("🌐 Web Platforma ↗️", url="https://ecoshr.uz"),
         InlineKeyboardButton("🌐 Tilni tanlash", callback_data="menu_lang")
     )
     if is_admin:

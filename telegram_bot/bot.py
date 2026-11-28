@@ -125,10 +125,10 @@ def create_bot(token=None):
             f"⏳ <b>Sinov muddati:</b> 7 kun (Amal qilish sanasi: <b>{expires_str}</b> gacha)\n\n"
             "━━━━━━━━━━━━━━━━━━━━━\n"
             "🌐 <b>1. Web orqali kirish (Kompyuter / Brauzer):</b>\n"
-            "👉 <a href='https://hr.ecos.uz'>https://hr.ecos.uz</a>\n"
+            "👉 <a href='https://ecoshr.uz'>https://ecoshr.uz</a>\n"
             f"<i>(Kompaniya kodi: <code>{domain}</code>, Login: <code>{u_name}</code>, Parol: <code>{p_word}</code>)</i>\n\n"
             "📱 <b>2. Mobil ilova orqali kirish (Android):</b>\n"
-            "👉 <a href='https://hr.ecos.uz/static/uploads/ecosHR.apk'>EcosHR Mobil Ilovasini yuklab olish</a>\n"
+            "👉 <a href='https://ecoshr.uz/static/uploads/ecosHR.apk'>EcosHR Mobil Ilovasini yuklab olish</a>\n"
             f"<i>(Mobil ilovadagi Kompaniya kodi maydoniga <code>{domain}</code> deb yozasiz)</i>\n\n"
             "💡 <i>Web va Mobil ilovadan ushbu ma'lumotlar bilan darhol kirishingiz mumkin!</i>"
         )
@@ -496,7 +496,7 @@ def create_bot(token=None):
                 link_text = (
                     f"{caption}\n\n"
                     "🔗 <b>To'g'ridan-to'g'ri yuklab olish havolasi:</b>\n"
-                    "https://hr.ecos.uz/static/uploads/ecosHR.apk"
+                    "https://ecoshr.uz/static/uploads/ecosHR.apk"
                 )
                 bot.send_message(chat_id, link_text)
             return
@@ -693,7 +693,7 @@ def create_bot(token=None):
                     f"📡 <b>FACE ID TERMINALLARI</b> (🏢 <b>{company_name}</b>)\n\n"
                     "⚠️ <i>Sizning kompaniyangizga hali Face ID terminal ulanmagan.</i>\n\n"
                     "⚙️ <b>Qurilmani ulash parametrlari:</b>\n"
-                    "🌐 <b>Server manzili:</b> <code>hr.ecos.uz</code>\n"
+                    "🌐 <b>Server manzili:</b> <code>ecoshr.uz</code>\n"
                     "🔌 <b>Server porti (ISUP):</b> <code>7660</code>\n"
                     f"🏢 <b>Kompaniya domeni:</b> <code>{domain}</code>\n"
                     "🔑 <b>Qurilma protokoli:</b> Hikvision ISUP 5.0 (EHome)\n\n"
@@ -742,8 +742,8 @@ def create_bot(token=None):
                 f"📞 <b>Aloqa telefoni:</b> <code>{phone_str}</code>\n"
                 f"⏳ <b>Tarif / Sinov muddati:</b> 7 kunlik sinov (Tugash sanasi: <b>{exp_str}</b>)\n\n"
                 "━━━━━━━━━━━━━━━━━━━━━\n"
-                "🌐 <b>Web platforma:</b> https://hr.ecos.uz\n"
-                "📱 <b>Mobil ilova (APK):</b> https://hr.ecos.uz/static/uploads/ecosHR.apk\n\n"
+                "🌐 <b>Web platforma:</b> https://ecoshr.uz\n"
+                "📱 <b>Mobil ilova (APK):</b> https://ecoshr.uz/static/uploads/ecosHR.apk\n\n"
                 "💡 <i>Web va Mobil ilovaga yuqoridagi Domen, Login va Parol bilan kirasiz.</i>"
             )
             bot.send_message(chat_id, info_msg, reply_markup=get_back_inline("admin"))
@@ -874,7 +874,7 @@ def create_bot(token=None):
                     f"📡 <b>FACE ID TERMINALLARI</b> (🏢 <b>{company_name}</b>)\n\n"
                     "⚠️ <i>Sizning kompaniyangizga hali Face ID terminal ulanmagan.</i>\n\n"
                     "⚙️ <b>Qurilmani ulash parametrlari:</b>\n"
-                    "🌐 <b>Server manzili:</b> <code>hr.ecos.uz</code>\n"
+                    "🌐 <b>Server manzili:</b> <code>ecoshr.uz</code>\n"
                     "🔌 <b>Server porti (ISUP):</b> <code>7660</code>\n"
                     f"🏢 <b>Kompaniya domeni:</b> <code>{domain}</code>\n"
                     "🔑 <b>Qurilma protokoli:</b> Hikvision ISUP 5.0 (EHome)\n\n"
@@ -924,8 +924,8 @@ def create_bot(token=None):
                 f"📞 <b>Aloqa telefoni:</b> <code>{phone_str}</code>\n"
                 f"⏳ <b>Tarif / Sinov muddati:</b> 7 kunlik sinov (Tugash: <b>{exp_str}</b>)\n\n"
                 "━━━━━━━━━━━━━━━━━━━━━\n"
-                "🌐 <b>Web platforma:</b> https://hr.ecos.uz\n"
-                "📱 <b>Mobil ilova (APK):</b> https://hr.ecos.uz/static/uploads/ecosHR.apk\n\n"
+                "🌐 <b>Web platforma:</b> https://ecoshr.uz\n"
+                "📱 <b>Mobil ilova (APK):</b> https://ecoshr.uz/static/uploads/ecosHR.apk\n\n"
                 "💡 <i>Web va Mobil ilovaga yuqoridagi Domen, Login va Parol bilan kirasiz.</i>"
             )
             bot.send_message(chat_id, info_msg, reply_markup=get_back_inline("admin"))

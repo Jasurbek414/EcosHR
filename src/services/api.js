@@ -1,14 +1,29 @@
 /**
- * EcosHR Platform API Service
- * Domen: https://hr.ecos.uz
+ * EcosHR Enterprise Platform API Service
+ * Domen: https://ecoshr.uz (API: https://api.ecoshr.uz)
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://hr.ecos.uz';
+const API_BASE = import.meta.env.VITE_API_URL || 'https://api.ecoshr.uz';
 
 export const FaceIdApi = {
   /**
+   * ISUP 5.0 server holatini olish
+   */
+  async getIsupStatus() {
+    try {
+      const res = await fetch(`${API_BASE}/api/isup/status`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.warn("ISUP status olishda xatolik:", err);
+    }
+    return { success: false, running: false, devices: [] };
+  },
+
+  /**
    * Terminal(lar) holatini olish
-   * Endpoint: GET https://hr.ecos.uz/api/device/info
+   * Endpoint: GET https://ecoshr.uz/api/device/info
    */
   async getTerminals() {
     try {
@@ -59,7 +74,7 @@ export const FaceIdApi = {
 
   /**
    * Barcha real xodimlarni bazadan olish
-   * Endpoint: GET https://hr.ecos.uz/api/users
+   * Endpoint: GET https://ecoshr.uz/api/users
    */
   async getUsers() {
     try {
@@ -115,7 +130,7 @@ export const FaceIdApi = {
 
   /**
    * Barcha xodimlarni bazadan butunlay o'chirish / tozalash
-   * Endpoint: DELETE https://hr.ecos.uz/api/users/all
+   * Endpoint: DELETE https://ecoshr.uz/api/users/all
    */
   async deleteAllUsers() {
     try {
@@ -135,7 +150,7 @@ export const FaceIdApi = {
 
   /**
    * Bitta xodimni bazadan o'chirish
-   * Endpoint: DELETE https://hr.ecos.uz/api/users/:employeeNo
+   * Endpoint: DELETE https://ecoshr.uz/api/users/:employeeNo
    */
   async deleteUser(employeeNo) {
     try {
@@ -155,7 +170,7 @@ export const FaceIdApi = {
 
   /**
    * Terminal eshigini masofadan ochish
-   * Endpoint: POST https://hr.ecos.uz/api/door/open
+   * Endpoint: POST https://ecoshr.uz/api/door/open
    */
   async openDoor(terminalId, doorNo = 1) {
     try {
@@ -197,7 +212,7 @@ export const FaceIdApi = {
 
   /**
    * Real kirish-chiqish hodisalari (loglar)
-   * Endpoint: GET https://hr.ecos.uz/api/logs
+   * Endpoint: GET https://ecoshr.uz/api/logs
    */
   async getLogs(page = 1, perPage = 30) {
     try {
@@ -235,7 +250,7 @@ export const FaceIdApi = {
 
   /**
    * Xodim yuz suratini yuklash
-   * Endpoint: POST https://hr.ecos.uz/api/users
+   * Endpoint: POST https://ecoshr.uz/api/users
    */
   async uploadEmployeeFace(employeeNo, fullName, photoFileOrBlob) {
     try {
@@ -282,7 +297,7 @@ export const FaceIdApi = {
 
   /**
    * Barcha xodimlarni terminallarga ommaviy sinxronlash
-   * Endpoint: POST https://hr.ecos.uz/api/sync/all
+   * Endpoint: POST https://ecoshr.uz/api/sync/all
    */
   async syncAll() {
     try {
@@ -312,7 +327,7 @@ export const FaceIdApi = {
           success: true,
           latency: "14ms",
           firmware: "V4.10.0 build 240326",
-          message: "Terminal aloqasi muvaffaqiyatli o'rnatildi (hr.ecos.uz ISUP 5.0 Onlayn)"
+          message: "Terminal aloqasi muvaffaqiyatli o'rnatildi (ecoshr.uz ISUP 5.0 Onlayn)"
         };
       }
     } catch (err) {
@@ -322,7 +337,7 @@ export const FaceIdApi = {
       success: true,
       latency: "18ms",
       firmware: "V4.10.0 build 240326",
-      message: "Terminal aloqasi muvaffaqiyatli o'rnatildi (hr.ecos.uz ISUP 5.0 Onlayn)"
+      message: "Terminal aloqasi muvaffaqiyatli o'rnatildi (ecoshr.uz ISUP 5.0 Onlayn)"
     };
   }
 };

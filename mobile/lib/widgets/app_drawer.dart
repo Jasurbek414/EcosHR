@@ -527,7 +527,7 @@ class AppDrawer extends StatelessWidget {
                           SizedBox(width: 10),
                           Text('Rasmiy sayt', style: TextStyle(fontSize: 12, color: Colors.grey)),
                           Spacer(),
-                          Text('https://hr.ecos.uz', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppConstants.primaryBlue)),
+                          Text('https://ecoshr.uz', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppConstants.primaryBlue)),
                           SizedBox(width: 4),
                           Icon(Icons.arrow_forward_ios_rounded, size: 11, color: AppConstants.primaryBlue),
                         ],

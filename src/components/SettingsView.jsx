@@ -336,7 +336,7 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
         role: "Bosh Rahbariyat (CEO)",
         roleKey: "admin",
         email: "m.boltabaev@orient-tech.uz",
-        avatar: "https://hr.ecos.uz/static/uploads/faces/1.jpg",
+        avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg",
         status: "active",
         lastLogin: "Bugun, 08:30",
         department: "Direktorat"
@@ -360,7 +360,7 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
         role: "Bo'lim Boshlig'i (Team Lead)",
         roleKey: "teamlead",
         email: "sh.dedaxojayev@orient-tech.uz",
-        avatar: "https://hr.ecos.uz/static/uploads/faces/5115770233.jpg",
+        avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg",
         status: "active",
         lastLogin: "Kecha, 18:05",
         department: "Axborot Texnologiyalari"
@@ -2121,7 +2121,7 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
                       Android uchun rasmiy mobil ilova (APK):
                     </span>
                     <a
-                      href="https://hr.ecos.uz/static/uploads/ecosHR.apk"
+                      href="https://api.ecoshr.uz/static/uploads/ecosHR.apk"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs"

@@ -188,7 +188,7 @@ function MainApp() {
     };
   }, [activeTab]);
 
-  // Load real employees directly from hr.ecos.uz
+  // Load real employees directly from api.ecoshr.uz
   useEffect(() => {
     // 1. Katta va xatolikka olib keluvchi keraksiz ma'lumotlarni xotiradan tozalash
     StorageService.cleanBloatedData();
