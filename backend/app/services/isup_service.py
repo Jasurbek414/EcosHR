@@ -385,30 +385,82 @@ class ISUP5Server:
             self.socketio.emit("device_status_update", payload)
 
     def _check_devices_health(self):
-        """Har 15 soniyada qurilmalarning onlayn ekanini tekshiruvchi fon oqimi"""
+        """Har 15 soniyada qurilmalarning onlayn ekanini tekshiruvchi fon oqimi (Direct TCP + Local ISUP Bridge)"""
+        bridge_urls = [
+            "http://127.0.0.1:8099/devices",
+            "http://172.24.0.1:8099/devices",
+            "http://172.17.0.1:8099/devices",
+            "http://host.docker.internal:8099/devices"
+        ]
+        
         while self.running:
             time.sleep(15)
             now = time.time()
+            
+            # 1. Direct TCP orqali ulangan terminallar holatini tekshirish
             for dev_id, dev in list(self.connected_devices.items()):
-                # Agar 90 soniyadan ko'proq signal kelmasa offline qilish
-                if now - dev.get("last_seen", 0) > 90:
-                    dev["status"] = "offline"
-                    self._notify_device_status(dev_id, "offline", dev)
+                if dev.get("source") != "bridge":
+                    if now - dev.get("last_seen", 0) > 90:
+                        dev["status"] = "offline"
+                        self._notify_device_status(dev_id, "offline", dev)
+
+            # 2. Serverdagi ISUP Bridge (port 8099) dan ulangan qurilmalarni sinxronlash
+            for url in bridge_urls:
+                try:
+                    import urllib.request
+                    req = urllib.request.Request(url, headers={"Connection": "close"})
+                    with urllib.request.urlopen(req, timeout=2) as resp:
+                        data = json.loads(resp.read().decode())
+                        bridge_devs = data.get("devices", [])
+                        for bdev in bridge_devs:
+                            b_id = bdev.get("deviceID") or bdev.get("serial")
+                            if not b_id:
+                                continue
+                            serial = bdev.get("serial", b_id)
+                            self.connected_devices[b_id] = {
+                                "id": b_id,
+                                "name": f"Terminal ({serial})",
+                                "model": "Hikvision MinMoe (ISUP 5.0)",
+                                "serialNumber": serial,
+                                "ip": "ISUP-Bridge (62.169.27.106)",
+                                "port": 7660,
+                                "protocol": "ISUP 5.0",
+                                "status": "online",
+                                "last_seen": now,
+                                "source": "bridge",
+                                "lUserID": bdev.get("lUserID", 0)
+                            }
+                            self._save_to_settings(self.connected_devices[b_id])
+                        break
+                except Exception:
+                    pass
 
     def open_door(self, device_id=None):
         """ISUP orqali ulangan terminalga eshikni ochish buyrug'i"""
-        # Agar terminal aktiv ulanishda bo'lsa
+        # 1. Agar qurilma bridge orqali ulangan bo'lsa
+        if device_id and device_id in self.connected_devices and self.connected_devices[device_id].get("source") == "bridge":
+            l_uid = self.connected_devices[device_id].get("lUserID", 0)
+            bridge_hosts = ["http://127.0.0.1:8099", "http://172.24.0.1:8099", "http://172.17.0.1:8099"]
+            payload = b"<RemoteControlDoor><cmd>open</cmd><doorNo>1</doorNo></RemoteControlDoor>"
+            for bh in bridge_hosts:
+                try:
+                    import urllib.request
+                    url = f"{bh}/ISAPI/AccessControl/RemoteControl/door/1?devIndex={l_uid}"
+                    req = urllib.request.Request(url, data=payload, method="PUT", headers={"Content-Type": "application/xml"})
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        return {"success": True, "message": "Eshik ochish buyrug'i ISUP Bridge orqali yuborildi"}
+                except Exception:
+                    pass
+
+        # 2. Agar terminal to'g'ridan-to'g'ri aktiv TCP ulanishda bo'lsa
         conn = None
         if device_id and device_id in self.active_connections:
             conn = self.active_connections[device_id]
         elif self.active_connections:
-            # Birinchi faol terminalni tanlash
             conn = next(iter(self.active_connections.values()))
 
         if conn:
             try:
-                # Hikvision ISUP Remote Control Door Open buyrug'i
-                # ISAPI formatida: /ISAPI/AccessControl/RemoteControl/door/1
                 req = (
                     b"PUT /ISAPI/AccessControl/RemoteControl/door/1 HTTP/1.1\r\n"
                     b"Content-Type: application/xml\r\n"
@@ -416,7 +468,7 @@ class ISUP5Server:
                     b"<RemoteControlDoor><cmd>open</cmd><doorNo>1</doorNo></RemoteControlDoor>"
                 )
                 conn.sendall(req)
-                return {"success": True, "message": "Eshik ochish buyrug'i ISUP orqali yuborildi"}
+                return {"success": True, "message": "Eshik ochish buyrug'i to'g'ridan-to'g'ri ISUP orqali yuborildi"}
             except Exception as e:
                 return {"success": False, "error": f"Buyruq yuborishda xato: {e}"}
         
