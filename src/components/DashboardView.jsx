@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { HrApi } from '../services/api';
 import { 
   Users, 
   ArrowUpRight, 
@@ -28,46 +29,61 @@ import {
 } from 'lucide-react';
 
 export default function DashboardView({ onSelectEmployee, onOpenAddModal, setActiveTab, employees = [] }) {
-  const totalEmployees = employees.length || 257;
-  const activeCount = Math.round(totalEmployees * 0.94);
-  const onLeaveCount = 8;
-  const lateCount = 11;
+  const [summary, setSummary] = useState(null);
 
-  // Hafta kunlari bo'yicha davomat statistikasi
-  const weeklyAttendance = [
-    { day: "Dush", fullDay: "Dushanba", rate: 96, count: 247, late: 6 },
-    { day: "Sesh", fullDay: "Seshanba", rate: 95, count: 244, late: 9 },
-    { day: "Chor", fullDay: "Chorshanba", rate: 97, count: 249, late: 4 },
-    { day: "Pay", fullDay: "Payshanba", rate: 94, count: 242, late: 12 },
-    { day: "Juma", fullDay: "Juma (Bugun)", rate: 95, count: 245, late: 11, isToday: true }
+  useEffect(() => {
+    let active = true;
+    HrApi.getDashboardSummary().then(data => {
+      if (active && data) setSummary(data);
+    });
+    return () => { active = false; };
+  }, [employees.length]);
+
+  const totalEmployees = summary?.totalEmployees ?? employees.length;
+  const activeCount = summary?.presentToday ?? 0;
+  const onLeaveCount = summary?.onLeaveToday ?? 0;
+  const lateCount = summary?.lateToday ?? 0;
+  const attendanceRate = summary?.attendanceRate ?? 0;
+  const pendingLeavesCount = summary?.pendingLeaves ?? 0;
+  const deductedPenaltiesMln = summary ? Math.round((summary.deductedPenalties || 0) / 1000) : 0;
+  const totalBudgetDisplay = summary
+    ? `${(Number(summary.totalPayrollBudget || 0) / 1_000_000).toFixed(1)} mln`
+    : `${(employees.reduce((s, e) => s + Number(e.rawSalary || 0), 0) / 1_000_000).toFixed(1)} mln`;
+  const avgSalaryDisplay = summary
+    ? `${(Number(summary.averageSalary || 0) / 1_000_000).toFixed(1)} mln UZS`
+    : '0 mln UZS';
+
+  // Hafta kunlari bo'yicha real davomat statistikasi
+  const weeklyAttendance = summary?.weeklyAttendance || [
+    { day: "Dush", fullDay: "Dushanba", rate: 0, count: 0, late: 0 },
+    { day: "Sesh", fullDay: "Seshanba", rate: 0, count: 0, late: 0 },
+    { day: "Chor", fullDay: "Chorshanba", rate: 0, count: 0, late: 0 },
+    { day: "Pay", fullDay: "Payshanba", rate: 0, count: 0, late: 0 },
+    { day: "Juma", fullDay: "Bugun", rate: 0, count: 0, late: 0, isToday: true }
   ];
 
-  // Bo'limlar statistikasi
+  // Bo'limlar statistikasi (real bazadan)
   const departmentStats = useMemo(() => {
-    if (!employees || employees.length === 0) {
-      return [
-        { name: "Axborot Texnologiyalari", count: 85, percent: 33, budget: "1.65 mlrd", color: "bg-indigo-500" },
-        { name: "Savdo & Mijozlar", count: 72, percent: 28, budget: "1.25 mlrd", color: "bg-cyan-500" },
-        { name: "Ishlab Chiqarish", count: 50, percent: 19, budget: "950 mln", color: "bg-purple-500" },
-        { name: "Moliya & Buxgalteriya", count: 25, percent: 10, budget: "480 mln", color: "bg-amber-500" },
-        { name: "HR & Kadrlar", count: 15, percent: 6, budget: "240 mln", color: "bg-emerald-500" },
-        { name: "Rahbariyat", count: 10, percent: 4, budget: "320 mln", color: "bg-rose-500" }
-      ];
+    if (summary?.departmentStats && summary.departmentStats.length > 0) {
+      return summary.departmentStats;
     }
+    if (!employees || employees.length === 0) return [];
     const counts = {};
     employees.forEach(e => {
-      const d = e.department || "Boshqa";
-      counts[d] = (counts[d] || 0) + 1;
+      const d = e.department || "Umumiy";
+      if (!counts[d]) counts[d] = { count: 0, salarySum: 0 };
+      counts[d].count += 1;
+      counts[d].salarySum += Number(e.rawSalary || 0);
     });
     const colors = ["bg-indigo-500", "bg-cyan-500", "bg-purple-500", "bg-amber-500", "bg-emerald-500", "bg-rose-500"];
-    return Object.entries(counts).map(([name, count], idx) => ({
+    return Object.entries(counts).map(([name, info], idx) => ({
       name,
-      count,
-      percent: Math.round((count / employees.length) * 100),
-      budget: `${Math.round(count * 18.5)} mln`,
+      count: info.count,
+      percent: Math.round((info.count / employees.length) * 100),
+      budget: `${(info.salarySum / 1_000_000).toFixed(1)} mln`,
       color: colors[idx % colors.length]
     }));
-  }, [employees]);
+  }, [summary, employees]);
 
   // Umumiy tahliliy statistika ma'lumotlari (Xodimlar ro'yxatlari o'rniga agregatsiyalangan tahlil)
   const workTimeAnalytics = {
@@ -144,7 +160,7 @@ export default function DashboardView({ onSelectEmployee, onOpenAddModal, setAct
 
           <p className="text-slate-300 text-xs sm:text-sm mt-2 leading-relaxed font-medium">
             Tizimda jami <strong className="text-white font-bold">{totalEmployees} nafar</strong> xodim ro'yxatdan o'tgan. 
-            Bugungi davomat ko'rsatkichi <strong className="text-emerald-400 font-bold">94.8%</strong>, barcha biometrik Face ID terminallari barqaror ishlamoqda.
+            Bugungi davomat ko'rsatkichi <strong className="text-emerald-400 font-bold">{attendanceRate}%</strong>, joriy tashriflar real-vaqtda qayd etilmoqda.
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5 mt-5">
@@ -153,7 +169,7 @@ export default function DashboardView({ onSelectEmployee, onOpenAddModal, setAct
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/30 cursor-pointer active:scale-95"
             >
               <span>Arizalarni ko'rib chiqish</span>
-              <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-mono">3 ta faol</span>
+              <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-mono">{pendingLeavesCount} ta faol</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
 
@@ -181,7 +197,7 @@ export default function DashboardView({ onSelectEmployee, onOpenAddModal, setAct
             <span className="text-[11px] text-slate-300 font-semibold block">Bugun Ishda</span>
             <div className="text-2xl font-black text-white mt-0.5">{activeCount}</div>
             <span className="text-[10px] text-emerald-300 font-bold inline-flex items-center gap-1 mt-0.5">
-              ↑ 94.8% davomat
+              ↑ {attendanceRate}% davomat
             </span>
           </div>
 
@@ -189,7 +205,7 @@ export default function DashboardView({ onSelectEmployee, onOpenAddModal, setAct
             <span className="text-[11px] text-slate-300 font-semibold block">Kechikkanlar</span>
             <div className="text-2xl font-black text-amber-300 mt-0.5">{lateCount}</div>
             <span className="text-[10px] text-amber-200 font-bold inline-flex items-center gap-1 mt-0.5">
-              -550 ming so'm shtraf
+              -{deductedPenaltiesMln} ming so'm shtraf
             </span>
           </div>
 
@@ -248,9 +264,9 @@ export default function DashboardView({ onSelectEmployee, onOpenAddModal, setAct
             </span>
           </div>
           <div className="mt-4">
-            <h3 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">4.75 mlrd</h3>
+            <h3 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">{totalBudgetDisplay}</h3>
             <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5">Oylik Maosh Jamg'armasi</p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">O'rtacha maosh: 18.5 mln UZS</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">O'rtacha maosh: {avgSalaryDisplay}</p>
           </div>
         </div>
 
@@ -288,9 +304,9 @@ export default function DashboardView({ onSelectEmployee, onOpenAddModal, setAct
             </span>
           </div>
           <div className="mt-4">
-            <h3 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">550 ming</h3>
+            <h3 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">{deductedPenaltiesMln} ming</h3>
             <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5">Kechikish Jarimalari</p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">11 ta qoidabuzarlik akti</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{lateCount} ta bugungi kechikish</p>
           </div>
         </div>
 

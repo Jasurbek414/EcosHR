@@ -23,6 +23,10 @@ class ApiService {
       headers['Content-Type'] = 'application/json';
     }
     try {
+      final token = await StorageService.getToken();
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
       final user = await StorageService.getUser();
       if (user != null && user.domain.isNotEmpty) {
         headers['X-Company-Domain'] = user.domain;
@@ -160,6 +164,8 @@ class ApiService {
     final baseUrl = await _getBaseUrl();
     try {
       var request = http.MultipartRequest('POST', Uri.parse('$baseUrl/users'));
+      final authHeaders = await _getHeaders(isJson: false);
+      request.headers.addAll(authHeaders);
       request.fields['employee_no'] = employee.employeeNo;
       request.fields['name'] = employee.name;
       request.fields['user_type'] = employee.roleKey;
@@ -179,8 +185,9 @@ class ApiService {
 
   static Future<bool> deleteEmployee(String employeeNo) async {
     final baseUrl = await _getBaseUrl();
+    final headers = await _getHeaders();
     try {
-      final res = await http.delete(Uri.parse('$baseUrl/users/$employeeNo')).timeout(const Duration(seconds: 8));
+      final res = await http.delete(Uri.parse('$baseUrl/users/$employeeNo'), headers: headers).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (_) {
       return false;
@@ -189,8 +196,9 @@ class ApiService {
 
   static Future<bool> deleteAllEmployees() async {
     final baseUrl = await _getBaseUrl();
+    final headers = await _getHeaders();
     try {
-      final res = await http.post(Uri.parse('$baseUrl/users/all')).timeout(const Duration(seconds: 8));
+      final res = await http.post(Uri.parse('$baseUrl/users/all'), headers: headers).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (_) {
       return false;
@@ -217,10 +225,11 @@ class ApiService {
 
   static Future<bool> saveDepartment(DepartmentModel dep) async {
     final baseUrl = await _getBaseUrl();
+    final headers = await _getHeaders();
     try {
       final res = await http.post(
         Uri.parse('$baseUrl/departments'),
-        headers: {'Content-Type': 'application/json'},
+        headers: headers,
         body: jsonEncode(dep.toJson()),
       ).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
@@ -231,8 +240,9 @@ class ApiService {
 
   static Future<bool> deleteDepartment(String id) async {
     final baseUrl = await _getBaseUrl();
+    final headers = await _getHeaders();
     try {
-      final res = await http.delete(Uri.parse('$baseUrl/departments/$id')).timeout(const Duration(seconds: 8));
+      final res = await http.delete(Uri.parse('$baseUrl/departments/$id'), headers: headers).timeout(const Duration(seconds: 8));
       return res.statusCode == 200;
     } catch (_) {
       return false;
@@ -248,9 +258,11 @@ class ApiService {
     String shiftEnd = '18:00',
   }) async {
     final baseUrl = await _getBaseUrl();
+    final headers = await _getHeaders();
     try {
       final res = await http.get(
         Uri.parse('$baseUrl/attendance/summary?employee_no=$employeeNo&shift_start=$shiftStart&shift_end=$shiftEnd'),
+        headers: headers,
       ).timeout(const Duration(seconds: 8));
 
       if (res.statusCode == 200) {
@@ -265,8 +277,9 @@ class ApiService {
 
   static Future<List<Map<String, dynamic>>> getAccessLogs({int page = 1, int perPage = 20}) async {
     final baseUrl = await _getBaseUrl();
+    final headers = await _getHeaders();
     try {
-      final res = await http.get(Uri.parse('$baseUrl/logs?page=$page&per_page=$perPage')).timeout(const Duration(seconds: 8));
+      final res = await http.get(Uri.parse('$baseUrl/logs?page=$page&per_page=$perPage'), headers: headers).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         if (data['success'] == true && data['logs'] is List) {
@@ -350,11 +363,12 @@ class ApiService {
 
   static Future<bool> openDoor([String? deviceId]) async {
     final baseUrl = await _getBaseUrl();
+    final headers = await _getHeaders();
     try {
       final url = deviceId != null && deviceId.isNotEmpty
           ? '$baseUrl/devices/$deviceId/open_door'
           : '$baseUrl/door/open';
-      final res = await http.post(Uri.parse(url)).timeout(const Duration(seconds: 5));
+      final res = await http.post(Uri.parse(url), headers: headers).timeout(const Duration(seconds: 5));
       return res.statusCode == 200;
     } catch (_) {
       return false;
@@ -363,8 +377,9 @@ class ApiService {
 
   static Future<bool> pingDevice(String deviceId) async {
     final baseUrl = await _getBaseUrl();
+    final headers = await _getHeaders();
     try {
-      final res = await http.post(Uri.parse('$baseUrl/devices/$deviceId/ping')).timeout(const Duration(seconds: 5));
+      final res = await http.post(Uri.parse('$baseUrl/devices/$deviceId/ping'), headers: headers).timeout(const Duration(seconds: 5));
       return res.statusCode == 200;
     } catch (_) {
       return false;
@@ -554,5 +569,36 @@ class ApiService {
       }
     } catch (_) {}
     return null;
+  }
+
+  // ─────────────────────────────────────────
+  // GPS CHECK-IN / CHECK-OUT (GEOFENCING)
+  // ─────────────────────────────────────────
+  static Future<Map<String, dynamic>> checkInWithGps({
+    required String employeeNo,
+    required double latitude,
+    required double longitude,
+    String type = 'check_in',
+    String note = '',
+  }) async {
+    final baseUrl = await _getBaseUrl();
+    final headers = await _getHeaders();
+    try {
+      final res = await http.post(
+        Uri.parse('$baseUrl/attendance/checkin'),
+        headers: headers,
+        body: jsonEncode({
+          'employee_no': employeeNo,
+          'latitude': latitude,
+          'longitude': longitude,
+          'type': type,
+          'note': note,
+        }),
+      ).timeout(const Duration(seconds: 8));
+      final data = jsonDecode(utf8.decode(res.bodyBytes));
+      return Map<String, dynamic>.from(data);
+    } catch (e) {
+      return {'success': false, 'error': 'Aloqa xatosi: $e'};
+    }
   }
 }

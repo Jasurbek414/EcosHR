@@ -6,6 +6,7 @@ import json
 import re
 import datetime
 import xml.etree.ElementTree as ET
+from app.utils.timezone import now_tashkent_naive
 
 class ISUP5Server:
     """
@@ -285,12 +286,13 @@ class ISUP5Server:
                         if not photo_path and user.face_image:
                             photo_path = user.face_image
 
-                    # Log yaratish
+                    # Log yaratish (Toshkent vaqti UTC+5)
+                    event_dt = now_tashkent_naive()
                     new_log = AccessLog(
                         employee_no=str(emp_no),
                         name=emp_name,
                         event_type=event_type,
-                        event_time=datetime.datetime.utcnow(),
+                        event_time=event_dt,
                         similarity=float(similarity),
                         image_path=photo_path,
                         domain=domain,
@@ -307,8 +309,9 @@ class ISUP5Server:
                             "type": "access",
                             "employee_no": emp_no,
                             "name": emp_name,
-                            "time": datetime.datetime.now().strftime("%H:%M:%S"),
-                            "photo": photo_path
+                            "time": event_dt.strftime("%H:%M:%S"),
+                            "photo": photo_path,
+                            "domain": domain
                         })
 
                     # Telegram xabarnoma yuborish
@@ -325,7 +328,7 @@ class ISUP5Server:
                 employee_no=emp_no,
                 name=emp_name,
                 event_type=event_type,
-                event_time=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                event_time=now_tashkent_naive().strftime("%Y-%m-%d %H:%M:%S"),
                 photo_path=photo_path
             )
         except Exception:
@@ -430,10 +433,110 @@ class ISUP5Server:
                                 "source": "bridge",
                                 "lUserID": bdev.get("lUserID", 0)
                             }
-                            self._save_to_settings(self.connected_devices[b_id])
+                            self._sync_device_with_settings(self.connected_devices[b_id])
                         break
                 except Exception:
                     pass
+
+    def _get_bridge_base_url(self):
+        """Serverdagi faol ISUP Bridge manzilini aniqlash"""
+        import urllib.request
+        for bh in ["http://127.0.0.1:8099", "http://172.24.0.1:8099", "http://172.17.0.1:8099", "http://host.docker.internal:8099"]:
+            try:
+                req = urllib.request.Request(f"{bh}/devices", headers={"Connection": "close"})
+                with urllib.request.urlopen(req, timeout=1.5) as resp:
+                    if resp.status == 200:
+                        return bh
+            except Exception:
+                pass
+        return None
+
+    def _resolve_target_luserid(self, device_id=None):
+        if device_id and device_id in self.connected_devices and self.connected_devices[device_id].get("source") == "bridge":
+            return self.connected_devices[device_id].get("lUserID", 0)
+        for dev in self.connected_devices.values():
+            if dev.get("source") == "bridge":
+                return dev.get("lUserID", 0)
+        return 0
+
+    def push_user_and_face(self, employee_no, name, image_path=None, device_id=None):
+        """ISUP Bridge orqali terminalga xodim va yuz rasmini yuklash"""
+        bridge = self._get_bridge_base_url()
+        if not bridge:
+            return {"success": False, "error": "ISUP Bridge topilmadi"}
+
+        import requests as req_lib
+        l_uid = self._resolve_target_luserid(device_id)
+        emp_str = str(employee_no)
+
+        user_payload = {
+            "UserInfo": {
+                "employeeNo": emp_str,
+                "name": str(name or emp_str),
+                "userType": "normal",
+                "Valid": {
+                    "enable": True,
+                    "beginTime": "2024-01-01T00:00:00",
+                    "endTime": "2037-12-31T23:59:59",
+                    "timeType": "local"
+                },
+                "doorRight": "1",
+                "RightPlan": [{"doorNo": 1, "planTemplateNo": "1"}],
+                "numOfFace": 1 if image_path else 0
+            }
+        }
+        try:
+            r_user = req_lib.post(
+                f"{bridge}/ISAPI/AccessControl/UserInfo/Record?format=json&devIndex={l_uid}",
+                json=user_payload,
+                timeout=8
+            )
+            face_ok = True
+            face_msg = ""
+            if image_path and os.path.exists(image_path):
+                meta = json.dumps({
+                    "faceLibType": "blackFD",
+                    "FDID": "1",
+                    "FPID": emp_str
+                })
+                with open(image_path, "rb") as img_f:
+                    r_face = req_lib.post(
+                        f"{bridge}/ISAPI/Intelligent/FDLib/FDSetUp?format=json&devIndex={l_uid}",
+                        files={
+                            "FaceDataRecord": (None, meta, "application/json"),
+                            "img": (f"{emp_str}.jpg", img_f, "image/jpeg")
+                        },
+                        timeout=12
+                    )
+                    face_ok = r_face.status_code == 200
+                    if not face_ok:
+                        face_msg = r_face.text[:200]
+            return {
+                "success": r_user.status_code == 200 and face_ok,
+                "user_status": r_user.status_code,
+                "face_ok": face_ok,
+                "message": face_msg or "ISUP Bridge orqali terminalga yuborildi"
+            }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def reboot_device(self, device_id=None):
+        """ISUP Bridge orqali terminalni qayta yuklash"""
+        bridge = self._get_bridge_base_url()
+        if not bridge:
+            return {"success": False, "error": "ISUP Bridge topilmadi"}
+        l_uid = self._resolve_target_luserid(device_id)
+        try:
+            import urllib.request
+            req = urllib.request.Request(
+                f"{bridge}/ISAPI/System/reboot?devIndex={l_uid}",
+                method="PUT",
+                data=b""
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return {"success": resp.status == 200, "message": "Qayta yuklash signali yuborildi"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
 
     def open_door(self, device_id=None):
         """ISUP orqali ulangan terminalga eshikni ochish buyrug'i"""

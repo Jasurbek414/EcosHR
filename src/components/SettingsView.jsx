@@ -45,7 +45,7 @@ import {
 } from 'lucide-react';
 import { AuthService } from '../services/auth';
 import notificationService from '../services/notificationService';
-import { SettingsApi } from '../services/api';
+import { apiFetch, HrApi, SettingsApi } from '../services/api';
 import StorageService from '../services/storage';
 
 export default function SettingsView({ employees = [], currentUser, onUpdateCurrentUser }) {
@@ -271,7 +271,7 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
     triggerSaveNotification("✓ Profil ma'lumotlari va rasmi muvaffaqiyatli saqlandi!");
   };
 
-  const handlePasswordChange = (e) => {
+  const handlePasswordChange = async (e) => {
     e.preventDefault();
     setPasswordError('');
 
@@ -288,7 +288,7 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
       return;
     }
 
-    const res = AuthService.updateAdminPassword(passwordForm.currentPassword, passwordForm.newPassword);
+    const res = await AuthService.updateAdminPassword(passwordForm.currentPassword, passwordForm.newPassword);
     if (!res.success) {
       setPasswordError(res.error || "Joriy parol noto'g'ri!");
       return;
@@ -620,26 +620,20 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
   });
 
   useEffect(() => {
-    const domain = currentUser?.domain || localStorage.getItem('ecoshr_auth_domain') || '';
-    const token = localStorage.getItem('token') || '';
-    fetch('/api/company/info', {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'X-Company-Domain': domain
-      }
-    })
+    apiFetch('/api/company/info', { method: 'GET' })
       .then(res => res.ok ? res.json() : null)
       .then(data => {
-        if (data && (data.name || data.fullName)) {
+        const comp = data?.company || data;
+        if (comp && (comp.name || comp.fullName)) {
           setCompanyInfo(prev => ({
             ...prev,
-            fullName: data.name || data.fullName || prev.fullName,
-            inn: data.inn || prev.inn,
-            phone: data.phone || prev.phone,
-            email: data.email || prev.email,
-            address: data.address || prev.address,
-            ceo: data.director || prev.ceo,
-            website: data.website || prev.website
+            fullName: comp.name || comp.fullName || prev.fullName,
+            inn: comp.inn || prev.inn,
+            phone: comp.phone || prev.phone,
+            email: comp.email || prev.email,
+            address: comp.address || prev.address,
+            ceo: comp.director || comp.contactPerson || prev.ceo,
+            website: comp.website || prev.website
           }));
         }
       })
@@ -651,15 +645,8 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
     StorageService.safeSet('ecoshr_company_info', companyInfo);
     SettingsApi.saveSetting('company_info', companyInfo);
 
-    const domain = currentUser?.domain || localStorage.getItem('ecoshr_auth_domain') || '';
-    const token = localStorage.getItem('token') || '';
-    fetch('/api/company/info', {
+    apiFetch('/api/company/info', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`,
-        'X-Company-Domain': domain
-      },
       body: JSON.stringify({
         name: companyInfo.fullName,
         inn: companyInfo.inn,
@@ -734,16 +721,16 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
     }
     return {
       enabled: true,
-      botToken: "7492819034:AAH9mKzB7X1jK4w8v9Q0pL1aZ2y3x4w5v6u",
-      botUsername: "ecos_hr_bot",
-      adminChatId: "-1002491823901",
+      botToken: "",
+      botUsername: "ecosHR_bot",
+      adminChatId: "",
       notifyRequests: true,
       notifyAttendance: true,
       notifyFines: true,
       allowRequestsSubmission: true,
       sendPayrollSlips: true,
       webhookStatus: "active",
-      lastSync: "Bugun 12:45"
+      lastSync: "Hozir"
     };
   });
 
@@ -766,16 +753,29 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
     triggerSaveNotification("Telegram bot integratsiyasi muvaffaqiyatli yangilandi!");
   };
 
-  const handleTestTelegram = () => {
+  const handleTestTelegram = async () => {
     setIsTestingTelegram(true);
     setTelegramTestSuccess(false);
-    setTimeout(() => {
+    try {
+      const res = await HrApi.testTelegram({
+        botToken: telegramConfig.botToken,
+        adminChatId: telegramConfig.adminChatId
+      });
+      if (res?.success) {
+        setTelegramTestSuccess(true);
+        playSound(true);
+        triggerSaveNotification(res.message || "Telegram bot aloqasi tasdiqlandi!");
+        setTimeout(() => setTelegramTestSuccess(false), 5000);
+      } else {
+        playSound(false);
+        triggerSaveNotification(`⚠️ ${res?.error || "Telegram botni tekshirishda xato"}`);
+      }
+    } catch {
+      playSound(false);
+      triggerSaveNotification("⚠️ Telegram API bilan bog'lanib bo'lmadi");
+    } finally {
       setIsTestingTelegram(false);
-      setTelegramTestSuccess(true);
-      playSound(true);
-      triggerSaveNotification(`Test xabari @${telegramConfig.botUsername} orqali guruhga muvaffaqiyatli yuborildi!`);
-      setTimeout(() => setTelegramTestSuccess(false), 5000);
-    }, 700);
+    }
   };
 
   const handleRegenerateApiKey = () => {

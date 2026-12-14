@@ -3,13 +3,37 @@ import StorageService from './storage';
 
 const API_BASE = '/api/superadmin';
 
+function getSuperadminHeaders(includeJson = true) {
+  const session = SuperadminApi.getStoredSession();
+  return {
+    Accept: 'application/json',
+    ...(includeJson ? { 'Content-Type': 'application/json' } : {}),
+    ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {})
+  };
+}
+
+async function superadminFetch(path, options = {}) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      ...getSuperadminHeaders(Boolean(options.body)),
+      ...(options.headers || {})
+    }
+  });
+  if (res.status === 401 && typeof window !== 'undefined') {
+    SuperadminApi.logout();
+    window.dispatchEvent(new CustomEvent('ecoshr_superadmin_auth_expired'));
+  }
+  return res;
+}
+
 export const SuperadminApi = {
-  // Session check
   getStoredSession() {
     try {
       const raw = localStorage.getItem('ecoshr_superadmin_session');
       if (!raw) return null;
-      return JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.token ? parsed : null;
     } catch {
       return null;
     }
@@ -27,42 +51,25 @@ export const SuperadminApi = {
     localStorage.removeItem('ecoshr_superadmin_session');
   },
 
-  // Login
+  // Login (faqat haqiqiy backend tekshiruvi)
   async login(username, password, pin = '') {
-    try {
-      const res = await fetch(`${API_BASE}/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password, pin })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Login yoki parol noto'g'ri");
-      }
-      this.setStoredSession(data.user);
-      return data;
-    } catch (err) {
-      // Local fallback for offline mode
-      if (username === 'superadmin' && password === 'ecos2026!') {
-        const fallbackUser = {
-          username: 'superadmin',
-          fullName: 'Bosh Platforma Administratori',
-          role: 'SUPER_ADMIN',
-          email: 'superadmin@ecos.uz',
-          token: `local_spd_${Date.now()}`,
-          loginTime: new Date().toISOString()
-        };
-        this.setStoredSession(fallbackUser);
-        return { success: true, user: fallbackUser };
-      }
-      throw err;
+    const res = await fetch(`${API_BASE}/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password, pin })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success || !data.user?.token) {
+      throw new Error(data.error || "Login, parol yoki PIN noto'g'ri");
     }
+    this.setStoredSession(data.user);
+    return data;
   },
 
   // Get Stats Overview
   async getStats() {
     try {
-      const res = await fetch(`${API_BASE}/stats`);
+      const res = await superadminFetch('/stats');
       const data = await res.json();
       if (data.success && data.stats) {
         StorageService.safeSet('ecoshr_spd_stats_cache', data.stats);
@@ -72,11 +79,11 @@ export const SuperadminApi = {
       console.warn("Stats API error, fallback to cache:", err);
     }
     return StorageService.safeGet('ecoshr_spd_stats_cache', {
-      totalCompanies: 1,
-      activeCompanies: 1,
+      totalCompanies: 0,
+      activeCompanies: 0,
       blockedCompanies: 0,
-      totalEmployees: 257,
-      mrr: 4500000,
+      totalEmployees: 0,
+      mrr: 0,
       expiringSoon: 0,
       totalCollected: 0
     });
@@ -85,7 +92,7 @@ export const SuperadminApi = {
   // Get Companies
   async getCompanies() {
     try {
-      const res = await fetch(`${API_BASE}/companies`);
+      const res = await superadminFetch('/companies');
       const data = await res.json();
       if (data.success && Array.isArray(data.companies)) {
         StorageService.safeSet('ecoshr_spd_companies_cache', data.companies);
@@ -99,9 +106,8 @@ export const SuperadminApi = {
 
   // Create Company
   async createCompany(companyData) {
-    const res = await fetch(`${API_BASE}/companies`, {
+    const res = await superadminFetch('/companies', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(companyData)
     });
     const data = await res.json();
@@ -113,9 +119,8 @@ export const SuperadminApi = {
 
   // Update Company
   async updateCompany(companyId, updateData) {
-    const res = await fetch(`${API_BASE}/companies/${companyId}`, {
+    const res = await superadminFetch(`/companies/${encodeURIComponent(companyId)}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updateData)
     });
     const data = await res.json();
@@ -127,9 +132,8 @@ export const SuperadminApi = {
 
   // Change / Bind Company to Plan
   async changeCompanyPlan(companyId, planId, monthlyFee, employeeLimit) {
-    const res = await fetch(`${API_BASE}/companies/${companyId}/plan`, {
+    const res = await superadminFetch(`/companies/${encodeURIComponent(companyId)}/plan`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ plan: planId, monthlyFee, employeeLimit })
     });
     const data = await res.json();
@@ -141,9 +145,8 @@ export const SuperadminApi = {
 
   // Toggle Status (Block / Unblock)
   async toggleCompanyStatus(companyId, newStatus, reason = '') {
-    const res = await fetch(`${API_BASE}/companies/${companyId}/status`, {
+    const res = await superadminFetch(`/companies/${encodeURIComponent(companyId)}/status`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: newStatus, reason })
     });
     const data = await res.json();
@@ -155,9 +158,8 @@ export const SuperadminApi = {
 
   // Record Payment
   async recordPayment(companyId, paymentData) {
-    const res = await fetch(`${API_BASE}/companies/${companyId}/payment`, {
+    const res = await superadminFetch(`/companies/${encodeURIComponent(companyId)}/payment`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(paymentData)
     });
     const data = await res.json();
@@ -169,7 +171,7 @@ export const SuperadminApi = {
 
   // Delete Company
   async deleteCompany(companyId) {
-    const res = await fetch(`${API_BASE}/companies/${companyId}`, {
+    const res = await superadminFetch(`/companies/${encodeURIComponent(companyId)}`, {
       method: 'DELETE'
     });
     const data = await res.json();
@@ -182,7 +184,7 @@ export const SuperadminApi = {
   // Get Payments
   async getPayments() {
     try {
-      const res = await fetch(`${API_BASE}/payments`);
+      const res = await superadminFetch('/payments');
       const data = await res.json();
       if (data.success && Array.isArray(data.payments)) {
         StorageService.safeSet('ecoshr_spd_payments_cache', data.payments);
@@ -197,7 +199,7 @@ export const SuperadminApi = {
   // Get Audit Logs
   async getLogs() {
     try {
-      const res = await fetch(`${API_BASE}/logs`);
+      const res = await superadminFetch('/logs');
       const data = await res.json();
       if (data.success && Array.isArray(data.logs)) {
         return data.logs;
@@ -210,9 +212,8 @@ export const SuperadminApi = {
 
   // Update Superadmin Profile
   async updateProfile(profileData) {
-    const res = await fetch(`${API_BASE}/profile`, {
+    const res = await superadminFetch('/profile', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(profileData)
     });
     const data = await res.json();
@@ -225,7 +226,7 @@ export const SuperadminApi = {
   // Get Plans & Pricing
   async getPlans() {
     try {
-      const res = await fetch(`${API_BASE}/plans`);
+      const res = await superadminFetch('/plans');
       const data = await res.json();
       if (data.success && Array.isArray(data.plans)) {
         StorageService.safeSet('ecoshr_spd_plans_cache', data.plans);
@@ -234,48 +235,13 @@ export const SuperadminApi = {
     } catch (err) {
       console.warn("Plans API error:", err);
     }
-    return StorageService.safeGet('ecoshr_spd_plans_cache', [
-      {
-        id: "start",
-        key: "start",
-        name: "Start Rejasi",
-        subtitle: "Kichik jamoalar uchun",
-        monthlyFee: 1200000,
-        employeeLimit: 50,
-        description: "50 tagacha xodim ishlaydigan kichik biznes va ofislar uchun.",
-        isPopular: false,
-        features: ["50 tagacha xodim", "Face ID & Davomat tizimi", "Oylik tabel va kechikishlar hisobi"]
-      },
-      {
-        id: "pro",
-        key: "pro",
-        name: "Biznes Pro",
-        subtitle: "O'rta korxonalar uchun",
-        monthlyFee: 2500000,
-        employeeLimit: 200,
-        description: "200 tagacha xodimi bo'lgan ishlab chiqarish va savdo kompaniyalari.",
-        isPopular: true,
-        features: ["200 tagacha xodim", "Face ID + GPS Mobil Ilova", "Buxgalteriya, KPI & Jarimalar", "Telegram Bot bildirishnomalari"]
-      },
-      {
-        id: "enterprise",
-        key: "enterprise",
-        name: "Enterprise Cheksiz",
-        subtitle: "Yirik korxonalar uchun",
-        monthlyFee: 4500000,
-        employeeLimit: 1000,
-        description: "Cheksiz xodimlar, ko'p filialli korxonalar va yirik zavodlar.",
-        isPopular: false,
-        features: ["Cheksiz xodimlar soni", "Alohida ajratilgan Cloud / Server", "1C va ERP integratsiyasi", "24/7 Shaxsiy texnik muhandis"]
-      }
-    ]);
+    return StorageService.safeGet('ecoshr_spd_plans_cache', []);
   },
 
-  // Update Plan (Tarifni tahrirlash - narx, limit, nom va h.k.)
+  // Update Plan
   async updatePlan(planId, planData) {
-    const res = await fetch(`${API_BASE}/plans/${planId}`, {
+    const res = await superadminFetch(`/plans/${encodeURIComponent(planId)}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(planData)
     });
     const data = await res.json();
@@ -287,7 +253,7 @@ export const SuperadminApi = {
 
   // Reset Plans to Default
   async resetPlans() {
-    const res = await fetch(`${API_BASE}/plans/reset`, {
+    const res = await superadminFetch('/plans/reset', {
       method: 'POST'
     });
     const data = await res.json();
@@ -297,10 +263,10 @@ export const SuperadminApi = {
     return data;
   },
 
-  // Get App Info (Ilova haqida va Yordam)
+  // Get App Info
   async getAppInfo() {
     try {
-      const res = await fetch(`${API_BASE}/app-info`);
+      const res = await superadminFetch('/app-info');
       const data = await res.json();
       if (data.success && data.app_info) {
         return data.app_info;
@@ -311,11 +277,10 @@ export const SuperadminApi = {
     return null;
   },
 
-  // Save App Info (Ilova haqida va Yordam)
+  // Save App Info
   async saveAppInfo(info) {
-    const res = await fetch(`${API_BASE}/app-info`, {
+    const res = await superadminFetch('/app-info', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(info)
     });
     const data = await res.json();

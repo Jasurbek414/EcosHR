@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import notificationService from '../services/notificationService';
+import { apiFetch, HrApi, SettingsApi } from '../services/api';
 import { 
   BadgePercent, 
   Download, 
@@ -169,7 +170,7 @@ function PayrollPagination({
 }
 
 export default function PayrollView({ employees = [], activeView = 'vedomost', onSwitchView }) {
-  const [selectedMonth, setSelectedMonth] = useState('2026-10');
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [currentView, setCurrentView] = useState(activeView);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDept, setSelectedDept] = useState('all');
@@ -243,9 +244,8 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
       localStorage.setItem('ecoshr_report_metadata', JSON.stringify(updated));
     } catch {}
     // Server bazasiga doimiy saqlash
-    fetch('/api/settings/report_metadata', {
+    apiFetch('/api/settings/report_metadata', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updated)
     }).catch(() => {});
 
@@ -278,19 +278,20 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
         localStorage.setItem('ecoshr_payroll_custom_map', JSON.stringify(updated));
       } catch (e) {}
       // Server bazasiga doimiy saqlash
-      fetch('/api/settings/payroll_custom_map', {
+      apiFetch('/api/settings/payroll_custom_map', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updated)
       }).catch(() => {});
       return updated;
     });
   };
 
-  // Serverdan saqlangan sozlamalar va hisobot rekvizitlarini yuklash
+  // Serverdan saqlangan sozlamalar, hisobot rekvizitlari, jarimalar va real tabel yuklash
+  const [realAttendanceByEmp, setRealAttendanceByEmp] = useState({});
+
   useEffect(() => {
-    fetch('/api/settings/all')
-      .then(res => res.json())
+    apiFetch('/api/settings/all')
+      .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (data && data.success && data.settings) {
           if (data.settings.report_metadata) {
@@ -305,10 +306,40 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
               localStorage.setItem('ecoshr_payroll_custom_map', JSON.stringify(data.settings.payroll_custom_map));
             } catch {}
           }
+          if (data.settings.penalty_settings) {
+            setPenaltySettings(prev => ({ ...prev, ...data.settings.penalty_settings }));
+          }
         }
       })
       .catch(() => {});
+
+    HrApi.getPenalties().then(list => {
+      if (Array.isArray(list)) {
+        setPenalties(list);
+      }
+    });
   }, []);
+
+  useEffect(() => {
+    const [y, m] = selectedMonth.split('-').map(Number);
+    if (!y || !m) return;
+    const startStr = `${y}-${String(m).padStart(2, '0')}-01`;
+    const lastDay = new Date(y, m, 0).getDate();
+    const endStr = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    HrApi.getTimesheet(startStr, endStr).then(data => {
+      if (data && Array.isArray(data.employees)) {
+        const map = {};
+        data.employees.forEach(row => {
+          map[String(row.id)] = {
+            workedDays: row.presentDays + row.leaveDays,
+            workedHours: row.totalHoursWorked,
+            lateMinutes: row.totalLateMinutes
+          };
+        });
+        setRealAttendanceByEmp(map);
+      }
+    });
+  }, [selectedMonth, employees.length]);
 
   // Sync prop changes
   useEffect(() => {
@@ -334,82 +365,11 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
     }));
   };
 
-  // Jarimalar & Shtraflar holati (localStorage bilan integratsiya)
-  const defaultPenalties = useMemo(() => [
-    {
-      id: "JRM-2026-001",
-      employeeId: "1",
-      employeeName: "Muhammadjon Boltabaev",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg",
-      department: "Rahbariyat",
-      reason: "Kechikish (25 daqiqa)",
-      type: "Kechikish",
-      amount: 50000,
-      date: "2026-10-24 09:25",
-      status: "deducted",
-      author: "Kadrlar bo'limi",
-      notes: "Ertalabki muhim yig'ilishga 25 daqiqa kechikib keldi"
-    },
-    {
-      id: "JRM-2026-002",
-      employeeId: "5115770233",
-      employeeName: "Dedaxojayev Shokirjon",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg",
-      department: "Mutaxassislar",
-      reason: "Ichki tartib qoidasini buzish",
-      type: "Intizom",
-      amount: 150000,
-      date: "2026-10-26 14:10",
-      status: "pending",
-      author: "Direktor buyrug'i",
-      notes: "Xavfsizlik talablariga rioya qilinmagan (Buyruq #42)"
-    },
-    {
-      id: "JRM-2026-003",
-      employeeId: "6346500818",
-      employeeName: "Jamshit Muzaffarov",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/6346500818.jpg",
-      department: "Muhandislik",
-      reason: "Kechikish (40 daqiqa)",
-      type: "Kechikish",
-      amount: 100000,
-      date: "2026-10-28 09:40",
-      status: "deducted",
-      author: "Face ID avtomatika",
-      notes: "Face ID terminali orqali avtomatik qayd etilgan kechikish"
-    },
-    {
-      id: "JRM-2026-004",
-      employeeId: "104",
-      employeeName: "Sardor Olimov",
-      avatar: null,
-      department: "Sotuv bo'limi",
-      reason: "Sababsiz ishga kelmaslik (Progul)",
-      type: "Progul",
-      amount: 300000,
-      date: "2026-10-21",
-      status: "pending",
-      author: "Kadrlar bo'limi",
-      notes: "O'z vaqtida ogohlantirmagan holda 1 ish kuni sababsiz qoldirildi"
-    }
-  ], []);
-
-  const [penalties, setPenalties] = useState(() => {
-    try {
-      const saved = localStorage.getItem('ecoshr_penalties_data');
-      return saved ? JSON.parse(saved) : defaultPenalties;
-    } catch {
-      return defaultPenalties;
-    }
-  });
+  // Jarimalar & Shtraflar holati (Server SQLite bazasidan)
+  const [penalties, setPenalties] = useState([]);
 
   const savePenaltiesToStorage = (updated) => {
     setPenalties(updated);
-    try {
-      localStorage.setItem('ecoshr_penalties_data', JSON.stringify(updated));
-    } catch (e) {
-      console.warn("Storage save error", e);
-    }
   };
 
   // Jarimalar sozlamalari (Konfiguratsiya stavkalari)
@@ -450,38 +410,36 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
     notes: ''
   });
 
-  const handleSaveSettings = (e) => {
+  const handleSaveSettings = async (e) => {
     e.preventDefault();
     try {
       localStorage.setItem('ecoshr_penalty_settings', JSON.stringify(penaltySettings));
     } catch (err) {
       console.warn(err);
     }
+    await SettingsApi.saveSetting('penalty_settings', penaltySettings);
     setSettingsSavedToast(true);
     setTimeout(() => setSettingsSavedToast(false), 3000);
   };
 
-  const handleToggleDeductStatus = (id) => {
-    const updated = penalties.map(p => {
-      if (p.id === id) {
-        return {
-          ...p,
-          status: p.status === 'deducted' ? 'pending' : 'deducted'
-        };
-      }
-      return p;
-    });
+  const handleToggleDeductStatus = async (id) => {
+    const target = penalties.find(p => p.id === id);
+    if (!target) return;
+    const nextStatus = target.status === 'deducted' ? 'pending' : 'deducted';
+    await HrApi.updatePenalty(id, { status: nextStatus });
+    const updated = penalties.map(p => p.id === id ? { ...p, status: nextStatus } : p);
     savePenaltiesToStorage(updated);
   };
 
-  const handleDeletePenalty = (id) => {
+  const handleDeletePenalty = async (id) => {
     if (window.confirm("Rostdan ham ushbu jarimani o'chirmoqchimisiz?")) {
+      await HrApi.deletePenalty(id);
       const updated = penalties.filter(p => p.id !== id);
       savePenaltiesToStorage(updated);
     }
   };
 
-  const handleCreatePenalty = (e) => {
+  const handleCreatePenalty = async (e) => {
     e.preventDefault();
     if (!newFineForm.employeeId) {
       alert("Iltimos, xodimni tanlang!");
@@ -494,12 +452,10 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
       avatar: null
     };
 
-    const newEntry = {
-      id: `JRM-2026-${String(penalties.length + 1).padStart(3, '0')}`,
+    const res = await HrApi.createPenalty({
       employeeId: newFineForm.employeeId,
       employeeName: emp.name || emp.full_name || "Xodim",
-      avatar: emp.avatar || emp.photo_url || null,
-      department: emp.department || "Bo'lim ko'rsatilmagan",
+      department: emp.department || "Umumiy",
       reason: newFineForm.reason,
       type: newFineForm.type,
       amount: Number(newFineForm.amount) || 50000,
@@ -507,13 +463,17 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
       status: newFineForm.status,
       author: newFineForm.author,
       notes: newFineForm.notes || "Belgilangan tartibda jarima yozildi"
-    };
+    });
 
-    const updated = [newEntry, ...penalties];
-    savePenaltiesToStorage(updated);
+    if (!res?.success || !res.penalty) {
+      alert(res?.error || "Jarimani saqlashda xatolik!");
+      return;
+    }
+
+    const newEntry = { ...res.penalty, avatar: emp.avatar || emp.photo_url || null };
+    savePenaltiesToStorage([newEntry, ...penalties]);
     setIsAddPenaltyModalOpen(false);
 
-    // Markaziy tizimga real jarima bildirishnomasi yuborish
     notificationService.notify({
       title: "Yangi jarima yozildi",
       desc: `${newEntry.employeeName} ga ${newEntry.amount.toLocaleString()} so'm miqdorida jarima rasmiylashtirildi (${newEntry.reason}).`,
@@ -523,7 +483,6 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
       actionType: "link",
       actionLabel: "Jarimalar bo'limi"
     });
-    // Reset form
     setNewFineForm({
       employeeId: '',
       reason: 'Kechikish (15 daqiqadan ko\'p)',
@@ -536,37 +495,33 @@ export default function PayrollView({ employees = [], activeView = 'vedomost', o
     });
   };
 
-  // Har bir xodim uchun to'liq maosh va soliq hisob-kitobi (Oylik, Kunbay, Soatbay rejimlarini qo'llab-quvvatlaydi)
+  // Har bir xodim uchun to'liq maosh va soliq hisob-kitobi (Real Turniket davomat + Oylik, Kunbay, Soatbay)
   const getEmployeePayroll = (emp, idx) => {
     const custom = customPayrollMap[emp.id] || {};
-    
-    // Ish rejimi: oybay (oklad), kunbay (kunlik stavka), soatbay (soatlik stavka)
-    const numId = parseInt(String(emp.id).replace(/[^0-9]/g, '')) || (idx + 1);
-    const workMode = custom.workMode || emp.workMode || (numId % 7 === 1 ? 'soatbay' : numId % 7 === 3 ? 'kunbay' : 'oybay');
+    const realAtt = realAttendanceByEmp[String(emp.id)];
 
-    let baseSalary = 18500000;
-    let workedDays = custom.workedDays !== undefined ? Number(custom.workedDays) : 22;
-    let workedHours = custom.workedHours !== undefined ? Number(custom.workedHours) : 176;
-    let dailyRate = custom.dailyRate || emp.dailyRate || 500000;
-    let hourlyRate = custom.hourlyRate || emp.hourlyRate || 75000;
+    const workMode = custom.workMode || emp.workMode || 'oybay';
+
+    let baseSalary = Number(emp.rawSalary || emp.monthlyRate) || parseInt(String(emp.salary || '').replace(/[^0-9]/g, '')) || 0;
+    let workedDays = custom.workedDays !== undefined ? Number(custom.workedDays) : (realAtt ? realAtt.workedDays : 22);
+    let workedHours = custom.workedHours !== undefined ? Number(custom.workedHours) : (realAtt ? realAtt.workedHours : 176);
+    let dailyRate = custom.dailyRate || emp.dailyRate || Math.round(baseSalary / 22);
+    let hourlyRate = custom.hourlyRate || emp.hourlyRate || Math.round(baseSalary / 176);
 
     if (workMode === 'kunbay') {
-      workedDays = custom.workedDays !== undefined ? Number(custom.workedDays) : (19 + (numId % 4));
-      dailyRate = custom.dailyRate || emp.dailyRate || 500000;
       baseSalary = custom.gross !== undefined ? Number(custom.gross) : Math.round(dailyRate * workedDays);
     } else if (workMode === 'soatbay') {
-      workedHours = custom.workedHours !== undefined ? Number(custom.workedHours) : (155 + (numId % 26));
-      hourlyRate = custom.hourlyRate || emp.hourlyRate || 75000;
       baseSalary = custom.gross !== undefined ? Number(custom.gross) : Math.round(hourlyRate * workedHours);
     } else {
-      // oybay (standart oylik oklad)
-      baseSalary = custom.gross !== undefined ? Number(custom.gross) : (parseInt(String(emp.salary || '').replace(/[^0-9]/g, '')) || 18500000);
+      if (custom.gross !== undefined) {
+        baseSalary = Number(custom.gross);
+      }
       dailyRate = Math.round(baseSalary / 22);
       hourlyRate = Math.round(baseSalary / 176);
     }
 
-    const bonus = custom.bonus !== undefined ? Number(custom.bonus) : Math.round(baseSalary * (0.10 + ((idx % 4) * 0.05)));
-    const advance = custom.advance !== undefined ? Number(custom.advance) : Math.round(baseSalary * 0.25);
+    const bonus = custom.bonus !== undefined ? Number(custom.bonus) : 0;
+    const advance = custom.advance !== undefined ? Number(custom.advance) : 0;
     
     // Ushlangan jarimalar summasi
     const empFinesSum = penalties

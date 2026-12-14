@@ -38,7 +38,7 @@ import {
   VideoOff,
   DoorOpen
 } from 'lucide-react';
-import { FaceIdApi } from '../services/api';
+import { API_BASE, FaceIdApi, HrApi } from '../services/api';
 
 export default function EmployeeDetailModal({ employee, onClose, onUpdateEmployee, onDeleteEmployee }) {
   const [activeTab, setActiveTab] = useState('personal');
@@ -198,68 +198,66 @@ export default function EmployeeDetailModal({ employee, onClose, onUpdateEmploye
   // 1. ISHGA QABUL QILISH MA'LUMOTLARI (Hiring & Orders)
   const [hiringData, setHiringData] = useState(() => {
     if (!employee) return {};
+    if (employee.hiringData) return employee.hiringData;
     const saved = localStorage.getItem(`${storageKey}_hiring`);
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
+      try { return JSON.parse(saved); } catch {}
     }
     return {
-      hiredDate: employee.joinedDate || '2024-01-15',
-      orderNumber: employee.orderNumber || 'BUY-14/K-2024',
-      orderDate: employee.orderDate || '2024-01-14',
-      contractType: employee.contractType || 'muddatsiz', // 'muddatsiz' | 'muddatli' | 'sinov'
+      hiredDate: employee.joinedDate || new Date().toISOString().slice(0, 10),
+      orderNumber: employee.orderNumber || 'BUY-14/K',
+      orderDate: employee.orderDate || new Date().toISOString().slice(0, 10),
+      contractType: employee.contractType || 'muddatsiz',
       probationMonths: employee.probationMonths || '3',
-      probationStatus: employee.probationStatus || 'completed', // 'ongoing' | 'completed' | 'none'
-      manager: employee.manager || 'Muhammadjon Boltabaev (CEO)',
-      grade: employee.grade || 'Bosh Mutaxassis (Katta mutaxassis)',
-      mehnatUzId: employee.mehnatUzId || `YMMT-${100000 + Number(employee.id || 1) * 7}`,
-      notes: "Xodim sinov muddatidan muvaffaqiyatli o'tgan, barcha ichki mehnat tartibi va texnika xavfsizligi qoidalari bilan tanishtirilgan."
+      probationStatus: employee.probationStatus || 'completed',
+      manager: employee.manager || 'Rahbariyat',
+      grade: employee.role || 'Mutaxassis',
+      mehnatUzId: employee.mehnatUzId || `YMMT-${employee.id || '001'}`,
+      notes: "Xodim ichki mehnat tartibi va texnika xavfsizligi qoidalari bilan tanishtirilgan."
     };
   });
 
   // 2. ISH VAQTI VA GRAFIKNI BELGILASH (Schedule & Shift)
   const [scheduleData, setScheduleData] = useState(() => {
     if (!employee) return {};
+    if (employee.scheduleData) return employee.scheduleData;
     const saved = localStorage.getItem(`${storageKey}_schedule`);
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
+      try { return JSON.parse(saved); } catch {}
     }
-    const baseSal = parseInt(String(employee.salary || '').replace(/[^0-9]/g, '')) || 18000000;
+    const baseSal = Number(employee.rawSalary || employee.monthlyRate) || parseInt(String(employee.salary || '').replace(/[^0-9]/g, '')) || 0;
     return {
-      workMode: employee.workMode || 'oybay', // 'oybay' | 'kunbay' | 'soatbay'
+      workMode: employee.workMode || 'oybay',
       dailyRate: employee.dailyRate || Math.round(baseSal / 22),
       hourlyRate: employee.hourlyRate || Math.round(baseSal / 176),
       monthlyRate: employee.monthlyRate || baseSal,
       plannedWorkDays: 22,
       plannedWorkHours: 176,
-      shiftType: 'standard', // 'standard' (5/2), 'six_day' (6/1), 'flexible', 'remote'
-      startTime: '09:00',
-      endTime: '18:00',
+      shiftType: 'standard',
+      startTime: employee.shiftStart || '09:00',
+      endTime: employee.shiftEnd || '18:00',
       lunchStart: '13:00',
       lunchEnd: '14:00',
-      gracePeriodMinutes: '15', // Kechikishga ruxsat (daqiqa)
+      gracePeriodMinutes: '5',
       weeklyHours: '40',
       workDays: ['dush', 'sesh', 'chor', 'pay', 'juma'],
-      terminalId: 'DS-K1T673DX (Bosh kirish turniketi)',
+      terminalId: 'ISUP 5.0 Terminal',
       overtimeAllowed: true,
       autoLateDeduction: true
     };
   });
 
-  // 3. HUJJATLAR RO'YXATI (Documents & Uploads)
-  const [documents, setDocuments] = useState(() => {
-    if (!employee) return [];
-    const saved = localStorage.getItem(`${storageKey}_documents`);
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
-    }
-    return [
-      { id: 1, name: "Mehnat shartnomasi va ilovalar.pdf", category: "Mehnat shartnomasi", size: "3.2 MB", date: "15.01.2024", uploader: "HR Admin" },
-      { id: 2, name: "Pasport nusxasi (Biometrik).pdf", category: "Shaxsiy hujjat", size: "1.4 MB", date: "15.01.2024", uploader: "HR Admin" },
-      { id: 3, name: "Oliy ta'lim diplomi va ilovasi.pdf", category: "Ma'lumoti", size: "2.1 MB", date: "16.01.2024", uploader: "HR Admin" },
-      { id: 4, name: "Konfidensiallik va xavfsizlik bitimi (NDA).pdf", category: "Ichki bitim", size: "840 KB", date: "17.01.2024", uploader: "Yurist" },
-      { id: 5, name: "Ishga qabul qilish buyrug'i (BUY-14).pdf", category: "Buyruq", size: "920 KB", date: "15.01.2024", uploader: "HR Admin" }
-    ];
-  });
+  // 3. HUJJATLAR RO'YXATI (Backend SQLite dan yuklanadi)
+  const [documents, setDocuments] = useState([]);
+
+  useEffect(() => {
+    if (!employee?.id) return;
+    HrApi.getDocuments(employee.id).then(list => {
+      if (Array.isArray(list)) {
+        setDocuments(list);
+      }
+    });
+  }, [employee?.id]);
 
   const [isUploading, setIsUploading] = useState(false);
   const [uploadCategory, setUploadCategory] = useState("Mehnat shartnomasi");
@@ -274,71 +272,100 @@ export default function EmployeeDetailModal({ employee, onClose, onUpdateEmploye
     setTimeout(() => setCopiedField(null), 1800);
   };
 
-  // Ishga qabul ma'lumotlarini saqlash
-  const handleSaveHiring = (e) => {
+  // Ishga qabul ma'lumotlarini saqlash (Backend DB + localStorage)
+  const handleSaveHiring = async (e) => {
     e.preventDefault();
     localStorage.setItem(`${storageKey}_hiring`, JSON.stringify(hiringData));
-    showToastNotification("Ishga qabul qilish va buyruq ma'lumotlari saqlandi!");
+    await FaceIdApi.updateUser(employee.id, {
+      joined_date: hiringData.hiredDate,
+      hiring_data: hiringData
+    });
+    if (onUpdateEmployee) {
+      onUpdateEmployee({ ...employee, joinedDate: hiringData.hiredDate, hiringData });
+    }
+    showToastNotification("Ishga qabul qilish va buyruq ma'lumotlari server bazasiga saqlandi!");
   };
 
-  // Ish vaqti grafigini saqlash
-  const handleSaveSchedule = (e) => {
+  // Ish vaqti grafigini saqlash (Backend DB + localStorage)
+  const handleSaveSchedule = async (e) => {
     e.preventDefault();
     localStorage.setItem(`${storageKey}_schedule`, JSON.stringify(scheduleData));
-    
-    // Global xodim ma'lumotlarini sinxronlashtirish
-    if (onUpdateEmployee) {
-      let salaryText = `${Number(scheduleData.monthlyRate || 0).toLocaleString()} UZS`;
-      if (scheduleData.workMode === 'kunbay') {
-        salaryText = `${Number(scheduleData.dailyRate || 0).toLocaleString()} UZS/kun`;
-      } else if (scheduleData.workMode === 'soatbay') {
-        salaryText = `${Number(scheduleData.hourlyRate || 0).toLocaleString()} UZS/soat`;
-      }
 
-      onUpdateEmployee({
-        ...employee,
-        workMode: scheduleData.workMode,
-        dailyRate: scheduleData.dailyRate,
-        hourlyRate: scheduleData.hourlyRate,
-        monthlyRate: scheduleData.monthlyRate,
-        salary: salaryText
-      });
+    const targetSalary = scheduleData.workMode === 'kunbay'
+      ? Number(scheduleData.dailyRate || 0)
+      : scheduleData.workMode === 'soatbay'
+        ? Number(scheduleData.hourlyRate || 0)
+        : Number(scheduleData.monthlyRate || 0);
+
+    const res = await FaceIdApi.updateUser(employee.id, {
+      work_mode: scheduleData.workMode,
+      daily_rate: Number(scheduleData.dailyRate || 0),
+      hourly_rate: Number(scheduleData.hourlyRate || 0),
+      salary: targetSalary,
+      shift_start: scheduleData.startTime || '09:00',
+      shift_end: scheduleData.endTime || '18:00',
+      schedule_data: scheduleData
+    });
+
+    if (onUpdateEmployee) {
+      if (res?.success && res.user) {
+        onUpdateEmployee(res.user);
+      } else {
+        let salaryText = `${Number(scheduleData.monthlyRate || 0).toLocaleString()} UZS`;
+        if (scheduleData.workMode === 'kunbay') {
+          salaryText = `${Number(scheduleData.dailyRate || 0).toLocaleString()} UZS/kun`;
+        } else if (scheduleData.workMode === 'soatbay') {
+          salaryText = `${Number(scheduleData.hourlyRate || 0).toLocaleString()} UZS/soat`;
+        }
+        onUpdateEmployee({
+          ...employee,
+          workMode: scheduleData.workMode,
+          dailyRate: scheduleData.dailyRate,
+          hourlyRate: scheduleData.hourlyRate,
+          monthlyRate: scheduleData.monthlyRate,
+          rawSalary: targetSalary,
+          salary: salaryText,
+          scheduleData
+        });
+      }
     }
 
-    showToastNotification("Ish vaqti grafigi, stavkalar va turniket qoidalari saqlandi!");
+    showToastNotification("Ish vaqti grafigi, stavkalar va turniket qoidalari bazaga saqlandi!");
   };
 
-  // Hujjat yuklash funksiyasi
-  const handleFileUpload = (e) => {
+  // Hujjat yuklash funksiyasi (Haqiqiy faylni serverga saqlash)
+  const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setIsUploading(true);
-    setTimeout(() => {
-      const newDoc = {
-        id: Date.now(),
-        name: file.name,
-        category: uploadCategory,
-        size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-        date: new Date().toLocaleDateString('uz-UZ'),
-        uploader: "HR Administrator"
-      };
-
-      const updated = [newDoc, ...documents];
-      setDocuments(updated);
-      localStorage.setItem(`${storageKey}_documents`, JSON.stringify(updated));
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('employeeId', String(employee.id));
+      fd.append('employeeName', employee.name);
+      fd.append('category', uploadCategory);
+      fd.append('type', file.name);
+      const res = await HrApi.uploadDocument(fd);
+      if (res?.success && res.document) {
+        setDocuments(prev => [res.document, ...prev]);
+        showToastNotification(`"${file.name}" hujjati serverga muvaffaqiyatli yuklandi!`);
+      } else {
+        showToastNotification(res?.error || "Hujjatni yuklashda xatolik!");
+      }
+    } catch {
+      showToastNotification("Hujjatni serverga yuklab bo'lmadi.");
+    } finally {
       setIsUploading(false);
-      showToastNotification(`"${file.name}" hujjati tizimga muvaffaqiyatli yuklandi!`);
       if (fileInputRef.current) fileInputRef.current.value = '';
-    }, 500);
+    }
   };
 
   // Hujjatni o'chirish
-  const handleDeleteDoc = (id, name) => {
+  const handleDeleteDoc = async (id, name) => {
     if (!window.confirm(`"${name}" hujjatini o'chirishni tasdiqlaysizmi?`)) return;
-    const updated = documents.filter(d => d.id !== id);
-    setDocuments(updated);
-    localStorage.setItem(`${storageKey}_documents`, JSON.stringify(updated));
+    await HrApi.deleteDocument(id);
+    setDocuments(prev => prev.filter(d => d.id !== id));
     showToastNotification("Hujjat tizimdan o'chirildi.");
   };
 
@@ -1357,7 +1384,13 @@ export default function EmployeeDetailModal({ employee, onClose, onUpdateEmploye
 
                     <div className="flex items-center gap-2 shrink-0">
                       <button 
-                        onClick={() => alert(`"${doc.name}" hujjati yuklab olinmoqda...`)}
+                        onClick={() => {
+                          if (doc.filePath) {
+                            window.open(`${API_BASE}${doc.filePath}`, '_blank', 'noopener,noreferrer');
+                          } else {
+                            showToastNotification(`"${doc.name}" faqat metadata sifatida saqlangan (fayl biriktirilmagan).`);
+                          }
+                        }}
                         className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-white/[0.08] text-xs font-semibold cursor-pointer transition-colors"
                         title="Yuklab olish"
                       >

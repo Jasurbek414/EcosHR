@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, UserPlus } from 'lucide-react';
 import notificationService from '../services/notificationService';
+import { FaceIdApi } from '../services/api';
 
 const DEPARTMENTS = [
   "Axborot Texnologiyalari",
@@ -33,9 +34,11 @@ export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
     skills: 'React, Node.js, Muloqot'
   });
 
+  const [isSaving, setIsSaving] = useState(false);
+
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.role || !formData.email) {
       alert("Iltimos, asosiy maydonlarni to'ldiring!");
@@ -43,33 +46,46 @@ export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
     }
 
     const numRate = parseInt(String(formData.rateAmount || formData.salary || '').replace(/[^0-9]/g, '')) || 18000000;
-    let computedSalaryText = `${numRate.toLocaleString('uz-UZ')} UZS`;
-    if (formData.workMode === 'kunbay') {
-      computedSalaryText = `${numRate.toLocaleString('uz-UZ')} UZS/kun`;
-    } else if (formData.workMode === 'soatbay') {
-      computedSalaryText = `${numRate.toLocaleString('uz-UZ')} UZS/soat`;
+    const empNo = String(Math.floor(1000 + Math.random() * 9000));
+    const dailyRate = formData.workMode === 'kunbay' ? numRate : Math.round(numRate / 22);
+    const hourlyRate = formData.workMode === 'soatbay' ? numRate : Math.round(numRate / 176);
+
+    setIsSaving(true);
+    const res = await FaceIdApi.createUser({
+      employee_no: empNo,
+      name: formData.name,
+      role: formData.role,
+      department: formData.department,
+      email: formData.email,
+      phone: formData.phone,
+      workMode: formData.workMode,
+      rawSalary: numRate,
+      dailyRate,
+      hourlyRate,
+      joinedDate: formData.joinedDate,
+      location: formData.location,
+      skills: formData.skills
+    });
+    setIsSaving(false);
+
+    if (!res || !res.success || !res.user) {
+      alert(res?.error || "Xodimni server bazasiga saqlashda xatolik yuz berdi!");
+      return;
     }
 
-    const newEmp = {
-      ...formData,
-      id: `EMP-${Math.floor(100 + Math.random() * 900)}`,
-      workMode: formData.workMode,
-      dailyRate: formData.workMode === 'kunbay' ? numRate : Math.round(numRate / 22),
-      hourlyRate: formData.workMode === 'soatbay' ? numRate : Math.round(numRate / 176),
-      salary: computedSalaryText,
-      avatar: formData.gender === 'Ayol' 
-        ? "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80"
-        : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-      status: 'active',
-      skills: formData.skills.split(',').map(s => s.trim())
+    const savedEmp = {
+      ...res.user,
+      type: formData.type,
+      gender: formData.gender,
+      passport: formData.passport,
+      inn: formData.inn
     };
 
-    onAddEmployee(newEmp);
+    onAddEmployee(savedEmp);
 
-    // Tizimga yangi xodim qo'shilganligi haqida real bildirishnoma yuborish
     notificationService.notify({
       title: "Yangi xodim qabul qilindi",
-      desc: `${newEmp.name} — ${newEmp.role} (${newEmp.department}) shtatiga muvaffaqiyatli biriktirildi.`,
+      desc: `${savedEmp.name} — ${savedEmp.role} (${savedEmp.department}) bazaga saqlandi.`,
       category: "kadrlar",
       iconType: "check",
       targetTab: "xodimlar",
@@ -314,9 +330,10 @@ export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-all shadow-md shadow-indigo-600/30 cursor-pointer"
+              disabled={isSaving}
+              className="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold transition-all shadow-md shadow-indigo-600/30 cursor-pointer"
             >
-              Saqlash va Tasdiqlash
+              {isSaving ? "Saqlanmoqda..." : "Saqlash va Tasdiqlash"}
             </button>
           </div>
         </form>

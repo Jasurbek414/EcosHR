@@ -1,66 +1,75 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  CheckCircle2, 
-  AlertCircle, 
-  Clock, 
-  Search, 
-  Filter, 
-  Download, 
-  Radio, 
-  Play, 
-  Pause,
-  User,
-  Sparkles
+import { io } from 'socket.io-client';
+import {
+  CheckCircle2,
+  Search,
+  Download
 } from 'lucide-react';
+import { API_BASE } from '../../services/api';
 
 export default function LiveEventsFeed({ initialEvents = [] }) {
   const [events, setEvents] = useState(initialEvents);
   const [filterType, setFilterType] = useState('all'); // all, entry, exit, late
-  const [filterTerminal, setFilterTerminal] = useState('all');
+  const [filterTerminal] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isLiveActive, setIsLiveActive] = useState(true);
+  const [socketConnected, setSocketConnected] = useState(false);
 
-  // Live real-time incoming events simulation when isLiveActive is true
   useEffect(() => {
-    if (!isLiveActive) return;
+    setEvents(initialEvents);
+  }, [initialEvents]);
 
-    const interval = setInterval(() => {
-      const sampleNames = [
-        { name: "Alisher Qodirov", role: "CEO", id: "EMP-001", avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80" },
-        { name: "Malika Rahimova", role: "HR Director", id: "EMP-002", avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80" },
-        { name: "Javohir Toshmatov", role: "CTO", id: "EMP-003", avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80" },
-        { name: "Sardor Azimov", role: "Lead Frontend", id: "EMP-005", avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80" },
-        { name: "Zarina Usmonova", role: "CFO", id: "EMP-004", avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80" },
-        { name: "Otabek Ergashev", role: "Product Designer", id: "EMP-009", avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80" },
-      ];
+  // Haqiqiy Flask-SocketIO orqali real-vaqt Face ID hodisalarini tinglash
+  useEffect(() => {
+    if (!isLiveActive) {
+      setSocketConnected(false);
+      return;
+    }
 
-      const randomPerson = sampleNames[Math.floor(Math.random() * sampleNames.length)];
-      const types = ['Kirish', 'Kirish', 'Chiqish'];
-      const chosenType = types[Math.floor(Math.random() * types.length)];
-      const terminals = ["Bosh Kirish (DS-K1T673DX)", "IT Hub Kirish (Turniket #2)", "Orqa Chiqish (Eshik #3)"];
-      const chosenTerminal = terminals[Math.floor(Math.random() * terminals.length)];
-      const score = (99.0 + Math.random() * 0.9).toFixed(1);
+    const socket = io(API_BASE, {
+      transports: ['websocket', 'polling'],
+      reconnectionAttempts: 5
+    });
 
-      const now = new Date();
-      const timeStr = now.toTimeString().split(' ')[0];
+    socket.on('connect', () => setSocketConnected(true));
+    socket.on('disconnect', () => setSocketConnected(false));
 
-      const newLog = {
-        id: `LOG-${Date.now().toString().slice(-4)}`,
-        employeeId: randomPerson.id,
-        name: randomPerson.name,
-        role: randomPerson.role,
-        time: timeStr,
-        type: chosenType,
-        confidence: `${score}%`,
-        terminal: chosenTerminal,
-        avatar: randomPerson.avatar,
-        status: chosenType.includes('Kechikish') ? 'late' : 'success'
+    const handleIncomingLog = (log) => {
+      if (!log) return;
+      const empNo = String(log.employee_no || log.employeeNo || '');
+      const eventTime = log.event_time ? String(log.event_time).replace('T', ' ').slice(11, 19) : new Date().toTimeString().slice(0, 8);
+      const photoPath = log.image_path || log.photo || '';
+      const avatar = photoPath
+        ? (photoPath.startsWith('http') ? photoPath : `${API_BASE}${photoPath.startsWith('/') ? '' : '/'}${photoPath}`)
+        : `${API_BASE}/static/uploads/faces/${empNo}.jpg`;
+
+      const mapped = {
+        id: `LOG-${log.id || Date.now()}`,
+        employeeId: empNo,
+        name: log.name || `Xodim #${empNo}`,
+        role: 'Xodim',
+        time: eventTime,
+        type: String(log.event_type || '').toLowerCase().includes('exit') ? 'Chiqish' : (log.event_type || 'Kirish (ISUP 5.0)'),
+        confidence: log.similarity ? `${log.similarity}%` : '99.0%',
+        terminal: 'Face ID Terminal (ISUP 5.0)',
+        avatar,
+        status: 'success'
       };
 
-      setEvents(prev => [newLog, ...prev.slice(0, 49)]); // keep latest 50
-    }, 6000);
+      setEvents(prev => {
+        if (prev.some(e => e.id === mapped.id)) return prev;
+        return [mapped, ...prev.slice(0, 49)];
+      });
+    };
 
-    return () => clearInterval(interval);
+    socket.on('new_access_log', handleIncomingLog);
+    socket.on('new_event', handleIncomingLog);
+
+    return () => {
+      socket.off('new_access_log', handleIncomingLog);
+      socket.off('new_event', handleIncomingLog);
+      socket.disconnect();
+    };
   }, [isLiveActive]);
 
   const filteredEvents = events.filter(ev => {
@@ -109,8 +118,8 @@ export default function LiveEventsFeed({ initialEvents = [] }) {
               }`}
               title="Jonli oqimni yoqish / to'xtatish"
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${isLiveActive ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'}`}></span>
-              <span>{isLiveActive ? "LIVE AKTIV" : "TO'XTATILGAN"}</span>
+              <span className={`w-1.5 h-1.5 rounded-full ${isLiveActive ? (socketConnected ? 'bg-emerald-500 animate-ping' : 'bg-amber-400') : 'bg-slate-400'}`}></span>
+              <span>{isLiveActive ? (socketConnected ? "LIVE • WebSocket" : "LIVE KUTILMOQDA") : "TO'XTATILGAN"}</span>
             </button>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">

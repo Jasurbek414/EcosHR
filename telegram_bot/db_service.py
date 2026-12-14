@@ -447,7 +447,8 @@ def get_terminal_status(domain="orient-tech"):
         if last_log and last_log["event_time"]:
             try:
                 dt = datetime.datetime.fromisoformat(last_log["event_time"].replace("Z", ""))
-                diff = (datetime.datetime.utcnow() - dt).total_seconds()
+                tashkent_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5))).replace(tzinfo=None)
+                diff = abs((tashkent_now - dt).total_seconds())
                 is_online = diff < 120
                 last_seen_str = dt.strftime("%Y-%m-%d %H:%M:%S")
             except Exception:

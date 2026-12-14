@@ -1,20 +1,42 @@
-import React, { useState } from 'react';
-import { 
-  Users, 
-  Building2, 
-  ZoomIn, 
-  ZoomOut, 
+import React, { useState, useMemo } from 'react';
+import {
+  Users,
+  Building2,
+  ZoomIn,
+  ZoomOut,
   RotateCcw
 } from 'lucide-react';
 
-export default function OrgChartView({ employees, onSelectEmployee }) {
+export default function OrgChartView({ employees = [], onSelectEmployee }) {
   const [zoomLevel, setZoomLevel] = useState(1);
 
-  const ceo = employees.find(e => e.id === "EMP-001");
-  const cLevel = employees.filter(e => e.managerId === "EMP-001");
-  const techTeam = employees.filter(e => e.managerId === "EMP-003");
-  const hrTeam = employees.filter(e => e.managerId === "EMP-002");
-  const financeTeam = employees.filter(e => e.managerId === "EMP-004");
+  const { ceo, deptGroups } = useMemo(() => {
+    if (!employees || employees.length === 0) {
+      return { ceo: null, deptGroups: [] };
+    }
+    const root =
+      employees.find(e =>
+        String(e.role || '').toLowerCase().includes('direktor') ||
+        String(e.role || '').toLowerCase().includes('ceo') ||
+        String(e.id) === '1'
+      ) || employees[0];
+
+    const others = employees.filter(e => String(e.id) !== String(root.id));
+    const map = {};
+    others.forEach(emp => {
+      const dept = emp.department || 'Umumiy';
+      if (!map[dept]) map[dept] = [];
+      map[dept].push(emp);
+    });
+
+    const groups = Object.entries(map).map(([department, members]) => ({
+      department,
+      head: members[0],
+      members: members.slice(1)
+    }));
+
+    return { ceo: root, deptGroups: groups };
+  }, [employees]);
 
   const handleZoom = (delta) => {
     setZoomLevel(prev => Math.min(Math.max(0.7, prev + delta), 1.25));
@@ -23,11 +45,11 @@ export default function OrgChartView({ employees, onSelectEmployee }) {
   const renderCard = (emp, isRoot = false, reportsCount = 0) => {
     if (!emp) return null;
     return (
-      <div 
-        onClick={() => onSelectEmployee(emp)}
+      <div
+        onClick={() => onSelectEmployee && onSelectEmployee(emp)}
         className={`rounded-3xl p-4 text-center cursor-pointer group relative overflow-hidden transition-all duration-200 ${
-          isRoot 
-            ? 'border-2 border-indigo-500 bg-white dark:bg-indigo-950/20 shadow-md w-72' 
+          isRoot
+            ? 'border-2 border-indigo-500 bg-white dark:bg-indigo-950/20 shadow-md w-72'
             : 'border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.03] hover:border-indigo-400 dark:hover:border-indigo-500/40 shadow-xs hover:shadow-md w-64'
         }`}
       >
@@ -66,11 +88,10 @@ export default function OrgChartView({ employees, onSelectEmployee }) {
 
   return (
     <div className="space-y-4">
-      {/* Controls Bar */}
       <div className="p-4 rounded-3xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] shadow-sm flex items-center justify-between">
         <div>
           <h2 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">Kompaniya Tashkiliy Ierarxiyasi</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Bo'limlar va boshqaruv pog'onalarining interaktiv tuzilmasi</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Bo'limlar va boshqaruv pog'onalarining real tuzilmasi</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -103,55 +124,49 @@ export default function OrgChartView({ employees, onSelectEmployee }) {
         </div>
       </div>
 
-      {/* Tree Visual Container */}
-      <div className="rounded-3xl p-8 overflow-x-auto min-h-[620px] flex justify-center bg-white/70 dark:bg-white/[0.02] border border-slate-200 dark:border-white/[0.08] relative">
-        <div 
-          className="transition-transform duration-200 origin-top flex flex-col items-center"
-          style={{ transform: `scale(${zoomLevel})` }}
-        >
-          {/* Level 1: CEO */}
-          <div className="flex flex-col items-center">
-            {renderCard(ceo, true, cLevel.length)}
-            <div className="w-0.5 h-10 bg-indigo-400"></div>
+      <div className="rounded-3xl p-8 overflow-x-auto min-h-[420px] flex justify-center bg-white/70 dark:bg-white/[0.02] border border-slate-200 dark:border-white/[0.08] relative">
+        {!ceo ? (
+          <div className="text-center text-slate-400 text-xs self-center">
+            Tashkiliy tuzilma uchun hali xodimlar mavjud emas.
           </div>
-
-          {/* Level 2: C-Suite */}
-          <div className="relative">
-            <div className="h-0.5 bg-indigo-300 dark:bg-indigo-500/40 w-full max-w-4xl mx-auto absolute top-0 left-0 right-0"></div>
-
-            <div className="flex flex-wrap justify-center gap-8 pt-6">
-              {cLevel.map((exec) => {
-                const subReports = exec.id === "EMP-003" 
-                  ? techTeam 
-                  : exec.id === "EMP-002" 
-                  ? hrTeam 
-                  : exec.id === "EMP-004" 
-                  ? financeTeam 
-                  : [];
-
-                return (
-                  <div key={exec.id} className="flex flex-col items-center">
-                    <div className="w-0.5 h-6 bg-indigo-400 -mt-6 mb-0"></div>
-                    {renderCard(exec, false, subReports.length)}
-
-                    {subReports.length > 0 && (
-                      <>
-                        <div className="w-0.5 h-8 bg-indigo-300 dark:bg-indigo-500/30"></div>
-                        <div className="flex flex-col gap-3">
-                          {subReports.map(sub => (
-                            <div key={sub.id}>
-                              {renderCard(sub)}
-                            </div>
-                          ))}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
+        ) : (
+          <div
+            className="transition-transform duration-200 origin-top flex flex-col items-center"
+            style={{ transform: `scale(${zoomLevel})` }}
+          >
+            <div className="flex flex-col items-center">
+              {renderCard(ceo, true, employees.length - 1)}
+              {deptGroups.length > 0 && <div className="w-0.5 h-10 bg-indigo-400"></div>}
             </div>
+
+            {deptGroups.length > 0 && (
+              <div className="relative">
+                <div className="h-0.5 bg-indigo-300 dark:bg-indigo-500/40 w-full max-w-4xl mx-auto absolute top-0 left-0 right-0"></div>
+                <div className="flex flex-wrap justify-center gap-8 pt-6">
+                  {deptGroups.map((grp) => (
+                    <div key={grp.department} className="flex flex-col items-center">
+                      <div className="w-0.5 h-6 bg-indigo-400 -mt-6 mb-0"></div>
+                      {renderCard(grp.head, false, grp.members.length)}
+
+                      {grp.members.length > 0 && (
+                        <>
+                          <div className="w-0.5 h-8 bg-indigo-300 dark:bg-indigo-500/30"></div>
+                          <div className="flex flex-col gap-3">
+                            {grp.members.slice(0, 5).map(sub => (
+                              <div key={sub.id}>
+                                {renderCard(sub)}
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

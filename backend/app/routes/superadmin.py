@@ -3,6 +3,14 @@ import json
 import datetime
 import uuid
 from flask import Blueprint, request, jsonify
+from app.utils.security import (
+    create_auth_token,
+    hash_password,
+    is_hashed_password,
+    require_superadmin,
+    verify_password,
+)
+from app.utils.timezone import now_tashkent_naive
 
 superadmin_bp = Blueprint("superadmin", __name__)
 
@@ -189,22 +197,37 @@ def superadmin_login():
     expected_pass = cfg.get("password", "ecos2026!")
     expected_pin = cfg.get("pin", "2026")
 
-    # Superadmin login check
-    if username == expected_user and password == expected_pass:
-        # If pin provided, verify it too
-        if pin and pin != expected_pin:
+    # Superadmin login check (supports hashed and legacy plain password, auto-upgrades to hash)
+    if username == expected_user and verify_password(password, expected_pass):
+        if expected_pin and not verify_password(pin, expected_pin):
             return jsonify({"success": False, "error": "PIN-kod noto'g'ri kiritildi"}), 401
 
-        token = f"spd_token_{uuid.uuid4().hex}_{int(datetime.datetime.now().timestamp())}"
+        changed = False
+        if not is_hashed_password(expected_pass):
+            cfg["password"] = hash_password(password)
+            changed = True
+        if expected_pin and not is_hashed_password(expected_pin):
+            cfg["pin"] = hash_password(pin)
+            changed = True
+        if changed:
+            _write_json(CONFIG_FILE, cfg)
+
+        token = create_auth_token({
+            "username": cfg.get("username"),
+            "role": cfg.get("role", "SUPER_ADMIN"),
+            "roleKey": "SUPER_ADMIN",
+            "domain": "superadmin"
+        })
         session_user = {
             "username": cfg.get("username"),
             "fullName": cfg.get("fullName"),
             "role": cfg.get("role", "SUPER_ADMIN"),
+            "roleKey": "SUPER_ADMIN",
             "email": cfg.get("email"),
             "phone": cfg.get("phone"),
             "avatar": cfg.get("avatar"),
             "token": token,
-            "loginTime": datetime.datetime.now().isoformat()
+            "loginTime": now_tashkent_naive().isoformat()
         }
         _add_log("LOGIN", "Superadmin panelga kirildi", f"Foydalanuvchi: {username}", "auth")
         return jsonify({"success": True, "token": token, "user": session_user})
@@ -213,6 +236,7 @@ def superadmin_login():
 
 
 @superadmin_bp.route("/api/superadmin/profile", methods=["GET", "POST"])
+@require_superadmin
 def superadmin_profile():
     cfg = _read_json(CONFIG_FILE, {})
     if request.method == "POST":
@@ -225,17 +249,21 @@ def superadmin_profile():
             cfg["phone"] = data["phone"]
         if "avatar" in data:
             cfg["avatar"] = data["avatar"]
-        if "newPassword" in data and data["newPassword"].strip():
-            cfg["password"] = data["newPassword"].strip()
-        if "newPin" in data and data["newPin"].strip():
-            cfg["pin"] = data["newPin"].strip()
+        if "newPassword" in data and str(data["newPassword"]).strip():
+            cfg["password"] = hash_password(str(data["newPassword"]).strip())
+        if "newPin" in data and str(data["newPin"]).strip():
+            cfg["pin"] = hash_password(str(data["newPin"]).strip())
         _write_json(CONFIG_FILE, cfg)
         _add_log("PROFILE_UPDATE", "Superadmin profili yangilandi", f"{cfg.get('fullName')}", "info")
-        return jsonify({"success": True, "message": "Profil yangilandi", "user": cfg})
+        safe_user = dict(cfg)
+        safe_user.pop("password", None)
+        safe_user.pop("pin", None)
+        return jsonify({"success": True, "message": "Profil yangilandi", "user": safe_user})
     
-    # Do not return sensitive plain password directly
+    # Do not return sensitive password/pin directly
     safe_profile = dict(cfg)
     safe_profile.pop("password", None)
+    safe_profile.pop("pin", None)
     return jsonify({"success": True, "profile": safe_profile})
 
 
@@ -244,6 +272,7 @@ def superadmin_profile():
 # ─────────────────────────────────────────
 
 @superadmin_bp.route("/api/superadmin/stats", methods=["GET"])
+@require_superadmin
 def get_stats():
     companies = _read_json(COMPANIES_FILE, [])
     payments = _read_json(PAYMENTS_FILE, [])
@@ -298,6 +327,7 @@ def get_stats():
 # ─────────────────────────────────────────
 
 @superadmin_bp.route("/api/superadmin/companies", methods=["GET"])
+@require_superadmin
 def get_companies():
     companies = _read_json(COMPANIES_FILE, [])
     try:
@@ -312,6 +342,7 @@ def get_companies():
 
 
 @superadmin_bp.route("/api/superadmin/companies", methods=["POST"])
+@require_superadmin
 def create_company():
     data = request.get_json(silent=True) or {}
     name = data.get("name", "").strip()
@@ -361,6 +392,7 @@ def create_company():
 
 
 @superadmin_bp.route("/api/superadmin/companies/<company_id>", methods=["PUT", "POST"])
+@require_superadmin
 def update_company(company_id):
     data = request.get_json(silent=True) or {}
     companies = _read_json(COMPANIES_FILE, [])
@@ -383,6 +415,7 @@ def update_company(company_id):
 
 
 @superadmin_bp.route("/api/superadmin/companies/<company_id>/plan", methods=["POST"])
+@require_superadmin
 def change_company_plan(company_id):
     """Kompaniyani ma'lum bir tarifga bog'lash va oylik to'lov/kvotasini yangilash"""
     data = request.get_json(silent=True) or {}
@@ -429,6 +462,7 @@ def change_company_plan(company_id):
 
 
 @superadmin_bp.route("/api/superadmin/companies/<company_id>/status", methods=["POST"])
+@require_superadmin
 def toggle_company_status(company_id):
     data = request.get_json(silent=True) or {}
     new_status = data.get("status")  # "active" or "blocked"
@@ -464,6 +498,7 @@ def toggle_company_status(company_id):
 
 
 @superadmin_bp.route("/api/superadmin/companies/<company_id>", methods=["DELETE"])
+@require_superadmin
 def delete_company(company_id):
     companies = _read_json(COMPANIES_FILE, [])
     target = next((c for c in companies if c.get("id") == company_id), None)
@@ -481,12 +516,14 @@ def delete_company(company_id):
 # ─────────────────────────────────────────
 
 @superadmin_bp.route("/api/superadmin/payments", methods=["GET"])
+@require_superadmin
 def get_payments():
     payments = _read_json(PAYMENTS_FILE, [])
     return jsonify({"success": True, "payments": payments})
 
 
 @superadmin_bp.route("/api/superadmin/companies/<company_id>/payment", methods=["POST"])
+@require_superadmin
 def record_payment(company_id):
     data = request.get_json(silent=True) or {}
     amount = int(data.get("amount", 0))
@@ -551,6 +588,7 @@ def record_payment(company_id):
 # ─────────────────────────────────────────
 
 @superadmin_bp.route("/api/superadmin/logs", methods=["GET"])
+@require_superadmin
 def get_logs():
     logs = _read_json(LOGS_FILE, [])
     return jsonify({"success": True, "logs": logs})
@@ -561,12 +599,14 @@ def get_logs():
 # ─────────────────────────────────────────
 
 @superadmin_bp.route("/api/superadmin/plans", methods=["GET"])
+@require_superadmin
 def get_plans():
     plans = _read_json(PLANS_FILE, DEFAULT_PLANS)
     return jsonify({"success": True, "plans": plans})
 
 
 @superadmin_bp.route("/api/superadmin/plans/<plan_id>", methods=["POST", "PUT"])
+@require_superadmin
 def update_plan(plan_id):
     data = request.get_json(silent=True) or {}
     plans = _read_json(PLANS_FILE, DEFAULT_PLANS)
@@ -605,6 +645,7 @@ def update_plan(plan_id):
 
 
 @superadmin_bp.route("/api/superadmin/plans/reset", methods=["POST"])
+@require_superadmin
 def reset_plans():
     _write_json(PLANS_FILE, DEFAULT_PLANS)
     _add_log(
@@ -620,12 +661,14 @@ def reset_plans():
 # ILOVA HAQIDA VA YORDAM / FAQ QISMINI BOSHQARISH
 # ─────────────────────────────────────────────────────────────
 @superadmin_bp.route("/api/superadmin/app-info", methods=["GET"])
+@require_superadmin
 def get_superadmin_app_info():
     info = _read_json(APP_INFO_FILE, {})
     return jsonify({"success": True, "app_info": info})
 
 
 @superadmin_bp.route("/api/superadmin/app-info", methods=["POST", "PUT"])
+@require_superadmin
 def save_superadmin_app_info():
     data = request.get_json(silent=True) or {}
     current = _read_json(APP_INFO_FILE, {})
@@ -641,5 +684,22 @@ def save_superadmin_app_info():
         "info"
     )
     return jsonify({"success": True, "message": "Ilova va yordam ma'lumotlari muvaffaqiyatli saqlandi", "app_info": current})
+
+
+@superadmin_bp.route("/api/superadmin/backup", methods=["POST"])
+@require_superadmin
+def trigger_backup():
+    """Ma'lumotlar bazasi va sozlamalardan zaxira nusxa (backup) yaratish."""
+    from scripts.backup_data import create_backup
+    backend_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    archive_path = create_backup(backend_dir=backend_root)
+    size_kb = round(os.path.getsize(archive_path) / 1024.0, 1)
+    _add_log("BACKUP_CREATED", "Zaxira nusxa yaratildi", f"{os.path.basename(archive_path)} ({size_kb} KB)", "success")
+    return jsonify({
+        "success": True,
+        "file": os.path.basename(archive_path),
+        "size_kb": size_kb,
+        "message": f"Zaxira nusxa muvaffaqiyatli yaratildi ({size_kb} KB)"
+    })
 
 

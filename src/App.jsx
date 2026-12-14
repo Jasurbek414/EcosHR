@@ -17,7 +17,7 @@ import SuperAdminView from './components/superadmin/SuperAdminView';
 import SuperadminApi from './services/superadminApi';
 import { Ban, ShieldCheck } from 'lucide-react';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
-import { FaceIdApi, SettingsApi } from './services/api';
+import { apiFetch, FaceIdApi, SettingsApi } from './services/api';
 import { AuthService } from './services/auth';
 import StorageService from './services/storage';
 
@@ -88,9 +88,14 @@ function MainApp() {
     };
   }, []);
 
-  // Check company status from backend
+  // Check company status & auth expiration listeners
   useEffect(() => {
-    fetch('/api/company/status')
+    const handleAuthExpired = () => setCurrentUser(null);
+    const handleSpdAuthExpired = () => setSuperUser(null);
+    window.addEventListener('ecoshr_auth_expired', handleAuthExpired);
+    window.addEventListener('ecoshr_superadmin_auth_expired', handleSpdAuthExpired);
+
+    apiFetch('/api/company/status')
       .then(res => res.json())
       .then(data => {
         if (data && data.success) {
@@ -98,6 +103,11 @@ function MainApp() {
         }
       })
       .catch(() => {});
+
+    return () => {
+      window.removeEventListener('ecoshr_auth_expired', handleAuthExpired);
+      window.removeEventListener('ecoshr_superadmin_auth_expired', handleSpdAuthExpired);
+    };
   }, []);
 
   // Faqat haqiqiy faol va muddati o'tmagan sessiyani qabul qiladi, admin profil o'zgarishlarini birlashtiradi
@@ -188,12 +198,26 @@ function MainApp() {
     };
   }, [activeTab]);
 
-  // Load real employees directly from api.ecoshr.uz
+  // Load real employees and profile only when authenticated
   useEffect(() => {
-    // 1. Katta va xatolikka olib keluvchi keraksiz ma'lumotlarni xotiradan tozalash
     StorageService.cleanBloatedData();
+    if (!currentUser?.token) {
+      setEmployees([]);
+      setLoadingEmployees(false);
+      return;
+    }
 
-    // 2. Server bazasidan admin profilini sinxronlash
+    setLoadingEmployees(true);
+
+    apiFetch('/api/company/status')
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.success) {
+          setCompanyStatus(data);
+        }
+      })
+      .catch(() => {});
+
     SettingsApi.getProfile()
       .then(srvProfile => {
         if (srvProfile && srvProfile.fullName) {
@@ -205,7 +229,7 @@ function MainApp() {
 
     FaceIdApi.getUsers()
       .then(users => {
-        if (users && users.length > 0) {
+        if (Array.isArray(users)) {
           setEmployees(users);
         }
       })
@@ -215,7 +239,7 @@ function MainApp() {
       .finally(() => {
         setLoadingEmployees(false);
       });
-  }, []);
+  }, [currentUser?.token, currentUser?.domain]);
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     try {

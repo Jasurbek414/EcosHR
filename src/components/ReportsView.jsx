@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { HrApi } from '../services/api';
 import { 
   BarChart3, 
   TrendingUp, 
@@ -22,12 +23,21 @@ import {
 } from 'lucide-react';
 
 export default function ReportsView({ employees = [] }) {
-  const [selectedPeriod, setSelectedPeriod] = useState('2026-10');
+  const [selectedPeriod, setSelectedPeriod] = useState(() => new Date().toISOString().slice(0, 7));
   const [selectedDept, setSelectedDept] = useState('all');
   const [activeReportTab, setActiveReportTab] = useState('davomat');
   const [isExporting, setIsExporting] = useState(false);
+  const [summary, setSummary] = useState(null);
 
-  const totalEmployeesCount = employees.length > 0 ? employees.length : 257;
+  useEffect(() => {
+    let active = true;
+    HrApi.getDashboardSummary().then(data => {
+      if (active && data) setSummary(data);
+    });
+    return () => { active = false; };
+  }, [employees.length]);
+
+  const totalEmployeesCount = summary?.totalEmployees ?? employees.length;
 
   // Bo'limlar ro'yxati
   const departments = useMemo(() => {
@@ -35,59 +45,63 @@ export default function ReportsView({ employees = [] }) {
     employees.forEach(emp => {
       if (emp.department) depts.add(emp.department);
     });
-    if (depts.size <= 1) {
-      return [
-        { id: 'all', name: 'Barcha bo\'limlar' },
-        { id: 'it', name: 'IT & Dasturlash' },
-        { id: 'sales', name: 'Sotuv & Savdo' },
-        { id: 'bux', name: 'Buxgalteriya & Moliya' },
-        { id: 'hr', name: 'Kadrlar bo\'limi' },
-        { id: 'production', name: 'Ishlab chiqarish' }
-      ];
-    }
     return Array.from(depts).map((d, i) => ({
       id: i === 0 ? 'all' : `dept-${i}`,
       name: d
     }));
   }, [employees]);
 
-  // Davomat haftalik statistikasi
-  const weeklyAttendance = [
-    { day: 'Dushanba', rate: 98, present: 252, late: 3, absent: 2 },
-    { day: 'Seshanba', rate: 97, present: 250, late: 4, absent: 3 },
-    { day: 'Chorshanba', rate: 96, present: 248, late: 6, absent: 3 },
-    { day: 'Payshanba', rate: 99, present: 254, late: 2, absent: 1 },
-    { day: 'Juma', rate: 95, present: 245, late: 7, absent: 5 },
-    { day: 'Shanba', rate: 92, present: 190, late: 5, absent: 6 }
-  ];
+  // Davomat haftalik statistikasi (real bazadan)
+  const weeklyAttendance = useMemo(() => {
+    if (summary?.weeklyAttendance && summary.weeklyAttendance.length > 0) {
+      return summary.weeklyAttendance.map(w => ({
+        day: w.fullDay || w.day,
+        rate: w.rate,
+        present: w.count,
+        late: w.late,
+        absent: Math.max(0, totalEmployeesCount - w.count)
+      }));
+    }
+    return [];
+  }, [summary, totalEmployeesCount]);
 
-  // Bo'limlar kesimida statistika
-  const departmentStats = [
-    { name: 'IT & Dasturlash', count: 48, attendance: 98.2, kpi: 104, budget: '360,000,000' },
-    { name: 'Sotuv & Mijozlar', count: 65, attendance: 95.8, kpi: 98, budget: '410,000,000' },
-    { name: 'Buxgalteriya & Moliya', count: 18, attendance: 99.1, kpi: 101, budget: '145,000,000' },
-    { name: 'Ishlab chiqarish & Sex', count: 94, attendance: 94.5, kpi: 96, budget: '420,000,000' },
-    { name: 'Kadrlar & Ma\'muriyat', count: 32, attendance: 97.4, kpi: 100, budget: '150,000,000' }
-  ];
+  // Bo'limlar kesimida statistika (real bazadan)
+  const departmentStats = useMemo(() => {
+    if (summary?.departmentStats && summary.departmentStats.length > 0) {
+      return summary.departmentStats.map(d => ({
+        name: d.name,
+        count: d.count,
+        attendance: d.attendance || 0,
+        kpi: 100,
+        budget: new Intl.NumberFormat('uz-UZ').format(d.salarySum || 0)
+      }));
+    }
+    const map = {};
+    employees.forEach(e => {
+      const dept = e.department || 'Umumiy';
+      if (!map[dept]) map[dept] = { name: dept, count: 0, sum: 0 };
+      map[dept].count += 1;
+      map[dept].sum += Number(e.rawSalary || 0);
+    });
+    return Object.values(map).map(d => ({
+      name: d.name,
+      count: d.count,
+      attendance: summary?.attendanceRate ?? 0,
+      kpi: 100,
+      budget: new Intl.NumberFormat('uz-UZ').format(d.sum)
+    }));
+  }, [summary, employees]);
 
   // Top namunali xodimlar
   const topPerformers = useMemo(() => {
-    if (employees.length >= 4) {
-      return employees.slice(0, 4).map((emp, idx) => ({
-        name: emp.name || emp.full_name || 'Xodim',
-        role: emp.role || emp.department || 'Mutaxassis',
-        score: 100 - idx * 2,
-        ontime: '100%',
-        avatar: emp.avatar || emp.photo_url || null
-      }));
-    }
-    return [
-      { name: "Muhammadjon Boltabaev", role: "Bosh Ijrochi Direktor", score: 100, ontime: '100%', avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg" },
-      { name: "Dedaxojayev Shokirjon", role: "Bosh Mutaxassis", score: 98, ontime: '99%', avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg" },
-      { name: "Jamshit Muzaffarov", role: "Muhandis", score: 97, ontime: '98%', avatar: "https://api.ecoshr.uz/static/uploads/faces/6346500818.jpg" },
-      { name: "Alisher Rasulov", role: "Yetakchi dasturchi", score: 96, ontime: '98%', avatar: null }
-    ];
-  }, [employees]);
+    return employees.slice(0, 4).map((emp, idx) => ({
+      name: emp.name || emp.full_name || 'Xodim',
+      role: emp.role || emp.department || 'Mutaxassis',
+      score: Math.max(90, 100 - idx * 2),
+      ontime: `${summary?.attendanceRate ?? 100}%`,
+      avatar: emp.avatar || emp.photo_url || null
+    }));
+  }, [employees, summary]);
 
   // CSV eksport qilish funksiyasi
   const handleExportCSV = () => {

@@ -43,7 +43,7 @@ import {
   Award,
   Info
 } from 'lucide-react';
-import { FaceIdApi } from '../services/api';
+import { FaceIdApi, HrApi } from '../services/api';
 
 export default function AttendanceView({ 
   employees = [], 
@@ -108,191 +108,43 @@ export default function AttendanceView({
   };
 
   // ========================================================
-  // 1. ARIZALAR (Ta'tillar, ruxsatlar, kasallik varaqalari)
-  // LocalStorage va Bildirishnomalar tizimi bilan sinxron
+  // 1. ARIZALAR & SABABLI QOLDIRISHLAR (Server SQLite bazasidan)
   // ========================================================
-  const INITIAL_REQUESTS = [
-    {
-      id: "ARZ-2026-101",
-      employeeId: "1",
-      employeeName: "Muhammadjon Boltabaev",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg",
-      role: "Bosh Ijrochi Direktor (CEO)",
-      department: "Boshqaruv",
-      type: "Mehnat ta'tili (Yillik)",
-      dates: "28-okt - 10-noy (14 kun)",
-      daysCount: 14,
-      substituteEmployee: "Dedaxojayev Shokirjon",
-      payType: "Pullik (Oylik saqlanadi)",
-      createdAt: "Bugun, 08:30",
-      status: "Approved",
-      reason: "Rejali yillik mehnat ta'tili va oilaviy sayohat",
-      documentAttached: "Yillik_tatil_arizasi_2026.pdf"
-    },
-    {
-      id: "ARZ-2026-102",
-      employeeId: "5115770233",
-      employeeName: "Dedaxojayev Shokirjon",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg",
-      role: "Bosh Mutaxassis",
-      department: "Axborot Texnologiyalari",
-      type: "Kasallik varaqasi",
-      dates: "02-noy - 05-noy (4 kun)",
-      daysCount: 4,
-      substituteEmployee: "Jamshit Muzaffarov",
-      payType: "Davlat ijtimoiy sug'urtasi (100%)",
-      createdAt: "Bugun, 09:15",
-      status: "Pending",
-      reason: "Mavsumiy shamollash va shifokor ko'rigi",
-      documentAttached: "Poliklinika_Bollnichniy_095.pdf"
-    },
-    {
-      id: "ARZ-2026-103",
-      employeeId: "6346500818",
-      employeeName: "Jamshit Muzaffarov",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/6346500818.jpg",
-      role: "Muhandis",
-      department: "Texnik Bo'lim",
-      type: "O'z hisobidan ta'til",
-      dates: "08-noy (1 kun)",
-      daysCount: 1,
-      substituteEmployee: "Dedaxojayev Shokirjon",
-      payType: "Ish haqi saqlanmaydi",
-      createdAt: "Kecha, 17:40",
-      status: "Pending",
-      reason: "Oilaviy zaruriy yumushlar va davlat xizmatlari markaziga borish",
-      documentAttached: null
-    },
-    {
-      id: "ARZ-2026-104",
-      employeeId: "6759855230",
-      employeeName: "Abdurasul Kholdorov",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/6759855230.jpg",
-      role: "Bosh Mutaxassis",
-      department: "Moliya & Buxgalteriya",
-      type: "Mehnat ta'tili (Qisqa)",
-      dates: "14-noy - 18-noy (5 kun)",
-      daysCount: 5,
-      substituteEmployee: "Nilufar Shokirova",
-      payType: "Pullik (Oylik saqlanadi)",
-      createdAt: "Kecha, 14:10",
-      status: "Approved",
-      reason: "Navbatdan tashqari qisqa muddatli ta'til",
-      documentAttached: "Ariza_imzolangan.pdf"
-    },
-    {
-      id: "ARZ-2026-105",
-      employeeId: "6950583325",
-      employeeName: "Sarvarbek Akhmedov",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/6950583325.jpg",
-      role: "Xodim",
-      department: "Savdo & Mijozlar",
-      type: "Xizmat safari (Komandirovka)",
-      dates: "05-noy - 07-noy (3 kun)",
-      daysCount: 3,
-      substituteEmployee: "Jamshid Qodirov",
-      payType: "Sutkalik xarajatlar bilan to'lanadi",
-      createdAt: "30-okt",
-      status: "Pending",
-      reason: "Farg'ona va Andijon filiallari yangi dilerlari bilan shartnoma imzolash",
-      documentAttached: "Xizmat_safari_dasturi.docx"
+  const [requests, setRequests] = useState([]);
+  const [excusedAbsences, setExcusedAbsences] = useState([]);
+
+  const loadHrRequests = async () => {
+    try {
+      const [leavesRes, excusedRes] = await Promise.all([
+        HrApi.getLeaves(),
+        HrApi.getExcused()
+      ]);
+      if (Array.isArray(leavesRes)) setRequests(leavesRes);
+      if (Array.isArray(excusedRes)) setExcusedAbsences(excusedRes);
+    } catch (e) {
+      console.warn("Arizalarni yuklashda xatolik:", e);
     }
-  ];
-
-  const [requests, setRequests] = useState(() => {
-    try {
-      const saved = localStorage.getItem('ecoshr_leave_requests');
-      if (saved) return JSON.parse(saved);
-      localStorage.setItem('ecoshr_leave_requests', JSON.stringify(INITIAL_REQUESTS));
-    } catch {}
-    return INITIAL_REQUESTS;
-  });
-
-  const updateRequestsAndPersist = (newReqs) => {
-    setRequests(newReqs);
-    try {
-      localStorage.setItem('ecoshr_leave_requests', JSON.stringify(newReqs));
-    } catch {}
   };
+
+  useEffect(() => {
+    loadHrRequests();
+  }, []);
 
   // Header bildirishnomalari orqali tasdiqlangan/rad etilgan arizalarni jonli sinxronlash
   useEffect(() => {
     const handleStatusChanged = (e) => {
       const { requestId, status, rejectReason } = e.detail || {};
       if (requestId) {
-        setRequests(prev => {
-          const next = prev.map(r => String(r.id) === String(requestId) ? {
-            ...r,
-            status,
-            rejectReason: status === 'Rejected' ? (rejectReason || r.rejectReason) : undefined
-          } : r);
-          try {
-            localStorage.setItem('ecoshr_leave_requests', JSON.stringify(next));
-          } catch {}
-          return next;
-        });
+        setRequests(prev => prev.map(r => String(r.id) === String(requestId) ? {
+          ...r,
+          status,
+          rejectReason: status === 'Rejected' ? (rejectReason || r.rejectReason) : undefined
+        } : r));
       }
     };
     window.addEventListener('ecoshr_leave_request_status_changed', handleStatusChanged);
     return () => window.removeEventListener('ecoshr_leave_request_status_changed', handleStatusChanged);
   }, []);
-
-  // ========================================================
-  // 2. SABABLI QOLDIRISHLAR (Spravkalar, buyruqlar, tushuntirish)
-  // ========================================================
-  const [excusedAbsences, setExcusedAbsences] = useState([
-    {
-      id: "SBB-2026-001",
-      employeeId: "5115770233",
-      employeeName: "Dedaxojayev Shokirjon",
-      role: "Bosh Mutaxassis",
-      department: "Axborot Texnologiyalari",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg",
-      reasonCategory: "Tibbiy ma'lumotnoma",
-      dates: "28-okt - 31-okt (3 kun)",
-      durationText: "3 ish kuni (24 soat)",
-      documentNumber: "№ 095/h — 7-sonli shahar poliklinikasi",
-      documentType: "Tibbiy ma'lumotnoma (Spravka)",
-      payStatus: "paid",
-      legalArticle: "MK 148-modda (Kasallik varaqasi)",
-      status: "Approved",
-      notes: "Mavsumiy davolanish varaqasi tasdiqlangan, elektron reestrga kiritildi"
-    },
-    {
-      id: "SBB-2026-002",
-      employeeId: "1",
-      employeeName: "Muhammadjon Boltabaev",
-      role: "Bosh Ijrochi Direktor (CEO)",
-      department: "Boshqaruv",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg",
-      reasonCategory: "Xizmat safari (Komandirovka)",
-      dates: "25-okt - 27-okt (2 kun)",
-      durationText: "2 ish kuni (16 soat)",
-      documentNumber: "Buyruq № 44-K — Boshqaruv qarori",
-      documentType: "Kompaniya rasmiy buyrug'i",
-      payStatus: "paid",
-      legalArticle: "MK 144-modda (Xizmat safari kafolatlari)",
-      status: "Approved",
-      notes: "Samarqand IT Texnoparkida muzokaralar va memorandumi imzolandi"
-    },
-    {
-      id: "SBB-2026-003",
-      employeeId: "6346500818",
-      employeeName: "Jamshit Muzaffarov",
-      role: "Muhandis",
-      department: "Texnik Bo'lim",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/6346500818.jpg",
-      reasonCategory: "Oilaviy sharoit (To'y/Motam)",
-      dates: "04-noy - 06-noy (3 kun)",
-      durationText: "3 ish kuni (24 soat)",
-      documentNumber: "Tushuntirish xati va FHDYO guvohnomasi",
-      documentType: "Tushuntirish xati va guvohnoma",
-      payStatus: "unpaid",
-      legalArticle: "MK 150-modda (O'z hisobidan ruxsat)",
-      status: "Approved",
-      notes: "Yaqin qarindoshining nikoh to'yi munosabati bilan ruxsat berildi"
-    }
-  ]);
 
   // Sababli bo'limi filtrlari va modal holatlari
   const [sababliCategoryFilter, setSababliCategoryFilter] = useState('all');
@@ -338,10 +190,20 @@ export default function AttendanceView({
   }, []);
 
   // ========================================================
-  // EXCEL TABEL & SANA ORALIG'I SOZLAMALARI
+  // EXCEL TABEL & SANA ORALIG'I SOZLAMALARI (Joriy oy asosida)
   // ========================================================
-  const [startDate, setStartDate] = useState('2026-10-01');
-  const [endDate, setEndDate] = useState('2026-10-31');
+  const getMonthBounds = (offsetMonths = 0) => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth() + offsetMonths;
+    const first = new Date(y, m, 1);
+    const last = new Date(y, m + 1, 0);
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return { start: fmt(first), end: fmt(last) };
+  };
+
+  const [startDate, setStartDate] = useState(() => getMonthBounds(0).start);
+  const [endDate, setEndDate] = useState(() => getMonthBounds(0).end);
   const [datePreset, setDatePreset] = useState('this_month');
   const [searchTabel, setSearchTabel] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('all');
@@ -350,24 +212,47 @@ export default function AttendanceView({
   const [tabelPage, setTabelPage] = useState(1);
   const [tabelPageSize, setTabelPageSize] = useState(25);
   const [hoveredCell, setHoveredCell] = useState(null);
+  const [serverTimesheetRows, setServerTimesheetRows] = useState(null);
 
   // Sana presetlarini almashtirish
   const handlePresetChange = (preset) => {
     setDatePreset(preset);
+    const now = new Date();
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     if (preset === 'this_month') {
-      setStartDate('2026-10-01');
-      setEndDate('2026-10-31');
+      const b = getMonthBounds(0);
+      setStartDate(b.start);
+      setEndDate(b.end);
     } else if (preset === 'last_month') {
-      setStartDate('2026-09-01');
-      setEndDate('2026-09-30');
+      const b = getMonthBounds(-1);
+      setStartDate(b.start);
+      setEndDate(b.end);
     } else if (preset === 'this_week') {
-      setStartDate('2026-10-26');
-      setEndDate('2026-10-31');
+      const dow = (now.getDay() + 6) % 7; // Dushanba=0
+      const monday = new Date(now);
+      monday.setDate(now.getDate() - dow);
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      setStartDate(fmt(monday));
+      setEndDate(fmt(sunday));
     } else if (preset === 'last_30_days') {
-      setStartDate('2026-10-01');
-      setEndDate('2026-10-31');
+      const past = new Date(now);
+      past.setDate(now.getDate() - 29);
+      setStartDate(fmt(past));
+      setEndDate(fmt(now));
     }
   };
+
+  // Real tabel ma'lumotlarini serverdan yuklash
+  useEffect(() => {
+    let active = true;
+    HrApi.getTimesheet(startDate, endDate).then(data => {
+      if (active && data && Array.isArray(data.employees)) {
+        setServerTimesheetRows(data.employees);
+      }
+    });
+    return () => { active = false; };
+  }, [startDate, endDate, employees.length, requests.length, excusedAbsences.length]);
 
   // Tanlangan sana oralig'idagi barcha kunlar ro'yxatini hisoblash
   const daysList = useMemo(() => {
@@ -421,24 +306,16 @@ export default function AttendanceView({
 
   const planHoursTotal = workingDaysCount * 8;
 
-  // Xodimlar davomatini hisoblash va modellash (Tabel ma'lumotlari)
+  // Haqiqiy Face ID loglari va tasdiqlangan ta'til/sabablilar asosida tabel ro'yxati
   const timesheetList = useMemo(() => {
-    const list = employees && employees.length > 0 ? employees : [
-      { id: '1', name: "Muhammadjon Boltabaev", role: "Bosh Ijrochi Direktor (CEO)", department: "Boshqaruv", avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg" },
-      { id: '5115770233', name: "Dedaxojayev Shokirjon", role: "Bosh Mutaxassis", department: "Axborot Texnologiyalari", avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg" },
-      { id: '6346500818', name: "Jamshit Muzaffarov", role: "Bosh Muhandis", department: "Texnik Bo'lim", avatar: "https://api.ecoshr.uz/static/uploads/faces/6346500818.jpg" }
-    ];
+    if (Array.isArray(serverTimesheetRows) && serverTimesheetRows.length > 0) {
+      return serverTimesheetRows;
+    }
 
-    return list.map((emp, empIdx) => {
-      let totalHours = 0;
-      let totalLateMin = 0;
-      let lateTimes = 0;
-      let presentDays = 0;
-      let leaveDays = 0;
-      let absentDays = 0;
+    if (!employees || employees.length === 0) return [];
 
+    return employees.map((emp) => {
       const dailyRecords = daysList.map((day) => {
-        // 1. Dam olish kuni
         if (day.isWeekend) {
           return {
             date: day.dateString,
@@ -454,152 +331,37 @@ export default function AttendanceView({
             lateMinutes: 0
           };
         }
-
-        // 2. Mehnat ta'tili tekshiruvi (requests dan)
-        const hasLeave = requests.some(r => 
-          r.status === 'Approved' && 
-          (r.employeeId === emp.id || r.employeeName === emp.name) &&
-          day.dayNumber >= 20 && day.dayNumber <= 26
-        );
-        if (hasLeave) {
-          totalHours += 8;
-          leaveDays++;
-          return {
-            date: day.dateString,
-            dayNumber: day.dayNumber,
-            dayOfWeek: day.dayOfWeekUz,
-            isWeekend: false,
-            status: 'leave',
-            code: 'T',
-            label: 'Mehnat ta\'tili',
-            inTime: '—',
-            outTime: '—',
-            hours: 8,
-            lateMinutes: 0
-          };
-        }
-
-        // 3. Sababli qoldirish tekshiruvi (excusedAbsences dan)
-        const hasExcused = excusedAbsences.some(e => 
-          e.status === 'Approved' && 
-          (e.employeeId === emp.id || e.employeeName === emp.name) &&
-          day.dayNumber >= 28 && day.dayNumber <= 30
-        );
-        if (hasExcused) {
-          totalHours += 8;
-          leaveDays++;
-          return {
-            date: day.dateString,
-            dayNumber: day.dayNumber,
-            dayOfWeek: day.dayOfWeekUz,
-            isWeekend: false,
-            status: 'excused',
-            code: 'S',
-            label: 'Sababli (Spravka)',
-            inTime: '—',
-            outTime: '—',
-            hours: 8,
-            lateMinutes: 0
-          };
-        }
-
-        // 4. Deterministic attendance modeling
-        const seed = (Number(String(emp.id).replace(/\D/g, '') || empIdx) * 17 + day.dayNumber * 7) % 100;
-        
-        // Kechikish ehtimoli (~12%)
-        const isLate = seed > 88;
-        // Sababsiz kelmaslik ehtimoli juda kam (~2%)
-        const isAbsent = seed === 73 && empIdx > 5;
-
-        if (isAbsent) {
-          absentDays++;
-          return {
-            date: day.dateString,
-            dayNumber: day.dayNumber,
-            dayOfWeek: day.dayOfWeekUz,
-            isWeekend: false,
-            status: 'absent',
-            code: 'Q',
-            label: 'Sababsiz kelmadi',
-            inTime: null,
-            outTime: null,
-            hours: 0,
-            lateMinutes: 0
-          };
-        }
-
-        if (isLate) {
-          const lateMin = 10 + (seed % 35);
-          const inMin = (lateMin < 10 ? '0' : '') + lateMin;
-          const inTime = `09:${inMin}:14`;
-          const outTime = `18:0${(seed % 8)}`;
-          const workedHours = 7.8;
-          totalHours += workedHours;
-          totalLateMin += lateMin;
-          lateTimes++;
-          presentDays++;
-
-          return {
-            date: day.dateString,
-            dayNumber: day.dayNumber,
-            dayOfWeek: day.dayOfWeekUz,
-            isWeekend: false,
-            status: 'late',
-            code: 'K',
-            label: `${lateMin} daqiqa kechikkan`,
-            inTime,
-            outTime,
-            hours: workedHours,
-            lateMinutes: lateMin
-          };
-        }
-
-        // Vaqtida kelgan
-        const inMinute = 45 + (seed % 14);
-        const inTime = `08:${inMinute}:${(seed * 3) % 60}`;
-        const outTime = `18:${10 + (seed % 15)}:00`;
-        const workedHours = 8.0;
-        totalHours += workedHours;
-        presentDays++;
-
         return {
           date: day.dateString,
           dayNumber: day.dayNumber,
           dayOfWeek: day.dayOfWeekUz,
           isWeekend: false,
-          status: 'on_time',
-          code: 'V',
-          label: 'Vaqtida',
-          inTime,
-          outTime,
-          hours: workedHours,
+          status: 'pending',
+          code: '—',
+          label: 'Yuklanmoqda',
+          inTime: null,
+          outTime: null,
+          hours: 0,
           lateMinutes: 0
         };
       });
 
-      const attendanceRate = workingDaysCount > 0 
-        ? Math.min(100, Math.round(((presentDays + leaveDays) / workingDaysCount) * 1000) / 10)
-        : 100;
-
-      const numId = parseInt(String(emp.id).replace(/[^0-9]/g, '')) || 1;
-      const workMode = emp.workMode || (numId % 7 === 1 ? 'soatbay' : numId % 7 === 3 ? 'kunbay' : 'oybay');
-
       return {
         ...emp,
-        workMode,
+        workMode: emp.workMode || 'oybay',
         dailyRecords,
-        totalHoursWorked: Math.round(totalHours * 10) / 10,
+        totalHoursWorked: 0,
         planHours: planHoursTotal,
-        hoursDiff: Math.round((totalHours - planHoursTotal) * 10) / 10,
-        totalLateMinutes: totalLateMin,
-        lateCount: lateTimes,
-        presentDays,
-        leaveDays,
-        absentDays,
-        attendanceRate
+        hoursDiff: -planHoursTotal,
+        totalLateMinutes: 0,
+        lateCount: 0,
+        presentDays: 0,
+        leaveDays: 0,
+        absentDays: 0,
+        attendanceRate: 0
       };
     });
-  }, [employees, daysList, requests, excusedAbsences, planHoursTotal, workingDaysCount]);
+  }, [serverTimesheetRows, employees, daysList, planHoursTotal]);
 
   // Filtrlar
   const filteredTimesheet = useMemo(() => {
@@ -786,7 +548,7 @@ export default function AttendanceView({
     documentAttached: ''
   });
 
-  const handleCreateRequest = (e) => {
+  const handleCreateRequest = async (e) => {
     e.preventDefault();
     if (!newRequestForm.employeeId) {
       alert("Iltimos, xodimni tanlang!");
@@ -796,39 +558,40 @@ export default function AttendanceView({
       id: newRequestForm.employeeId,
       name: "Xodim",
       role: "Xodim",
-      department: "Bo'lim",
-      avatar: "https://api.ecoshr.uz/static/uploads/faces/default.jpg"
+      department: "Bo'lim"
     };
 
     const start = new Date(newRequestForm.startDate || Date.now());
     const end = new Date(newRequestForm.endDate || Date.now());
     const daysCount = Math.max(1, Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1);
 
-    const newReq = {
-      id: `ARZ-2026-${Math.floor(100 + Math.random() * 900)}`,
+    const res = await HrApi.createLeave({
       employeeId: emp.id,
       employeeName: emp.name,
-      avatar: emp.avatar || `https://api.ecoshr.uz/static/uploads/faces/${emp.id}.jpg`,
       role: emp.role || "Xodim",
       department: emp.department || "Bo'lim",
       type: newRequestForm.type,
-      dates: `${newRequestForm.startDate || '01-noy'} - ${newRequestForm.endDate || '10-noy'} (${daysCount} kun)`,
-      daysCount: daysCount,
+      startDate: newRequestForm.startDate,
+      endDate: newRequestForm.endDate,
+      daysCount,
+      dates: `${newRequestForm.startDate || ''} — ${newRequestForm.endDate || ''} (${daysCount} kun)`,
       substituteEmployee: newRequestForm.substituteEmployee || "Mavjud emas",
       payType: newRequestForm.payType,
-      createdAt: "Hozirgina",
-      status: "Pending",
       reason: newRequestForm.reason || "Rejali ta'til",
       documentAttached: newRequestForm.documentAttached || null
-    };
+    });
 
-    const updatedReqs = [newReq, ...requests];
-    updateRequestsAndPersist(updatedReqs);
+    if (!res?.success || !res.leave) {
+      alert(res?.error || "Arizani saqlashda xatolik!");
+      return;
+    }
+
+    const newReq = res.leave;
+    setRequests(prev => [newReq, ...prev]);
     setIsAddRequestModalOpen(false);
     playSound(true);
-    showToast(`✓ Yangi ta'til arizasi yaratildi (#${newReq.id})`);
+    showToast(`✓ Yangi ta'til arizasi bazaga saqlandi (#${newReq.id})`);
 
-    // Tizimga real bildirishnoma yuborish
     notificationService.notify({
       title: "Yangi ta'til arizasi topshirildi",
       desc: `${newReq.employeeName} (${newReq.role}) ${newReq.type} bo'yicha ${newReq.daysCount} kunlik ariza yubordi.`,
@@ -851,16 +614,12 @@ export default function AttendanceView({
     });
   };
 
-  const handleConfirmReject = () => {
+  const handleConfirmReject = async () => {
     if (!selectedRequestForReject) return;
     const reqId = selectedRequestForReject.id;
     const reasonText = rejectReason || "Kompaniya ish rejasi va ishlab chiqarish zarurati tufayli boshqa vaqtga ko'chirildi";
-    const updated = requests.map(r => r.id === reqId ? { 
-      ...r, 
-      status: 'Rejected',
-      rejectReason: reasonText
-    } : r);
-    updateRequestsAndPersist(updated);
+    await HrApi.decideLeave(reqId, 'Rejected', reasonText);
+    setRequests(prev => prev.map(r => r.id === reqId ? { ...r, status: 'Rejected', rejectReason: reasonText } : r));
     setSelectedRequestForReject(null);
     setRejectReason('');
     playSound(false);
@@ -901,10 +660,10 @@ export default function AttendanceView({
   }, [requests]);
 
   // 1-klikda arizani tasdiqlash
-  const handleApproveRequest = (id) => {
+  const handleApproveRequest = async (id) => {
     const target = requests.find(r => r.id === id);
-    const updated = requests.map(r => r.id === id ? { ...r, status: 'Approved' } : r);
-    updateRequestsAndPersist(updated);
+    await HrApi.decideLeave(id, 'Approved');
+    setRequests(prev => prev.map(r => r.id === id ? { ...r, status: 'Approved' } : r));
     playSound(true);
     showToast("Ta'til arizasi muvaffaqiyatli tasdiqlandi!");
 
@@ -920,7 +679,8 @@ export default function AttendanceView({
     }
   };
 
-  const handleApproveExcused = (id) => {
+  const handleApproveExcused = async (id) => {
+    await HrApi.updateExcused(id, { status: 'Approved' });
     setExcusedAbsences(prev => prev.map(e => e.id === id ? { ...e, status: 'Approved' } : e));
     playSound(true);
     showToast("Sababli qoldirish ma'lumotnomasi tasdiqlandi!");
@@ -970,46 +730,48 @@ export default function AttendanceView({
     });
   }, [excusedAbsences, sababliCategoryFilter, sababliPayFilter, searchSababli]);
 
-  // Yangi sababli qoldirish qo'shish
-  const handleCreateSababli = (e) => {
+  // Yangi sababli qoldirish qo'shish (Server SQLite bazasiga)
+  const handleCreateSababli = async (e) => {
     e.preventDefault();
-    const emp = employees.find(x => String(x.id) === String(newSababliForm.employeeId)) || {
-      id: newSababliForm.employeeId || '999',
-      name: 'Xodim',
-      role: 'Mutaxassis',
-      department: "Boshqaruv",
-      avatar: 'https://api.ecoshr.uz/static/uploads/faces/1.jpg'
-    };
+    const emp = employees.find(x => String(x.id) === String(newSababliForm.employeeId));
+    if (!emp) {
+      alert("Iltimos, xodimni tanlang!");
+      return;
+    }
 
-    const newDocId = `SBB-2026-${String(excusedAbsences.length + 1).padStart(3, '0')}`;
-    const datesText = newSababliForm.startDate && newSababliForm.endDate 
-      ? `${newSababliForm.startDate} - ${newSababliForm.endDate} (${newSababliForm.durationDays || 3} kun)`
-      : `01-noy - 03-noy (${newSababliForm.durationDays || 3} kun)`;
-
-    const newEntry = {
-      id: newDocId,
+    const res = await HrApi.createExcused({
       employeeId: emp.id,
       employeeName: emp.name,
       role: emp.role || 'Mutaxassis',
-      department: emp.department || 'Boshqaruv',
-      avatar: emp.avatar || `https://api.ecoshr.uz/static/uploads/faces/${emp.id}.jpg`,
+      department: emp.department || 'Umumiy',
       reasonCategory: newSababliForm.reasonCategory,
-      dates: datesText,
-      durationText: `${newSababliForm.durationDays || 3} ish kuni (${(newSababliForm.durationDays || 3) * 8} soat)`,
-      documentNumber: newSababliForm.documentNumber || '№ 095/h — Markaziy Poliklinika',
-      documentType: newSababliForm.documentType || "Tibbiy ma'lumotnoma (Spravka)",
+      startDate: newSababliForm.startDate,
+      endDate: newSababliForm.endDate,
+      durationDays: Number(newSababliForm.durationDays || 1),
+      documentNumber: newSababliForm.documentNumber,
+      documentType: newSababliForm.documentType,
       payStatus: newSababliForm.payStatus,
       legalArticle: newSababliForm.legalArticle,
-      status: 'Approved',
       notes: newSababliForm.notes || "Qonuniy asoslantirilgan hujjat tasdiqlandi",
-      documentAttached: newSababliForm.documentAttached || "Spravka_elektron_nusxa.pdf",
-      createdAt: new Date().toLocaleDateString('uz-UZ')
+      documentAttached: newSababliForm.documentAttached
+    });
+
+    if (!res?.success || !res.excused) {
+      alert(res?.error || "Sababli qoldirishni saqlashda xatolik!");
+      return;
+    }
+
+    const created = {
+      ...res.excused,
+      dates: `${res.excused.startDate} - ${res.excused.endDate} (${res.excused.durationDays} kun)`,
+      durationText: `${res.excused.durationDays} ish kuni (${res.excused.durationDays * 8} soat)`,
+      avatar: emp.avatar
     };
 
-    setExcusedAbsences(prev => [newEntry, ...prev]);
+    setExcusedAbsences(prev => [created, ...prev]);
     setIsAddSababliModalOpen(false);
     playSound(true);
-    showToast(`✓ Yangi sababli qoldirish hujjati saqlandi (#${newDocId})`);
+    showToast(`✓ Sababli qoldirish hujjati bazaga saqlandi (#${created.id})`);
     setNewSababliForm({
       employeeId: '',
       reasonCategory: "Tibbiy ma'lumotnoma (Spravka 095/h)",

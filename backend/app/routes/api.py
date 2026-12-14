@@ -1,16 +1,28 @@
 from flask import Blueprint, request, jsonify
 from app.services.hikvision import HikvisionDevice
 from app.models.models import db, User, AccessLog
+from app.utils.security import (
+    create_auth_token,
+    get_authenticated_payload,
+    hash_password,
+    is_hashed_password,
+    require_admin,
+    require_auth,
+    verify_password,
+)
+from app.utils.timezone import now_tashkent_naive
 import os
 import json
 import datetime
 import time
 import re
 
-device_bp  = Blueprint("device", __name__)
-hik        = HikvisionDevice()
+device_bp    = Blueprint("device", __name__)
+hik          = HikvisionDevice()
 
 SETTINGS_FILE = os.path.join("data", "settings.json")
+BOT_DATA_FILE = os.path.join("data", "bot_data.json")
+COMPANIES_FILE = os.path.join("data", "companies.json")
 
 def _load_settings():
     if os.path.exists(SETTINGS_FILE):
@@ -28,6 +40,10 @@ def _save_settings(data):
 
 def _get_current_domain():
     """So'rov yuborgan kompaniyaning domenini aniqlash (Multi-tenancy)"""
+    # 0. Tasdiqlangan Bearer token ichidagi domen ustuvor (Superadmin bundan mustasno)
+    payload = get_authenticated_payload()
+    if payload and payload.get("domain") and str(payload.get("roleKey", "")).upper() != "SUPER_ADMIN":
+        return str(payload["domain"]).strip().lower()
     # 1. Custom HTTP header
     d = request.headers.get("X-Company-Domain")
     if d and d.strip():
@@ -50,10 +66,55 @@ def _get_current_domain():
         return d.strip().lower()
     return "orient-tech"
 
+
+def _find_company_record(domain: str):
+    """Find company metadata from companies.json or settings.json by code/domain/subdomain."""
+    domain = (domain or "orient-tech").strip().lower()
+    if os.path.exists(COMPANIES_FILE):
+        try:
+            with open(COMPANIES_FILE, "r", encoding="utf-8") as f:
+                for c in json.load(f):
+                    if c.get("code", "").lower() == domain or c.get("subdomain", "").lower() == domain or c.get("domain", "").lower() == domain:
+                        return c
+        except Exception:
+            pass
+    settings = _load_settings()
+    for c in settings.get("companies", []):
+        if c.get("domain", "").lower() == domain or c.get("code", "").lower() == domain:
+            return c
+    return None
+
+
+def _is_company_blocked_or_expired(company: dict | None):
+    """Return (is_blocked, reason) for a company record."""
+    if not company:
+        return False, None
+    if company.get("status") == "blocked":
+        return True, company.get("blockReason") or "Tashkilot hisobi administrator tomonidan vaqtincha to'xtatilgan."
+    now = now_tashkent_naive()
+    exp_iso = company.get("expiresAt")
+    if exp_iso:
+        try:
+            exp_dt = datetime.datetime.fromisoformat(str(exp_iso).replace("Z", "+00:00")).replace(tzinfo=None)
+            if exp_dt < now:
+                return True, f"Obuna muddati tugagan ({exp_dt.strftime('%d.%m.%Y')}). Iltimos, to'lovni amalga oshiring."
+        except Exception:
+            pass
+    trial_exp = company.get("trial_expires_at")
+    if trial_exp and company.get("plan") == "trial_7_days":
+        try:
+            exp_dt = datetime.datetime.strptime(str(trial_exp).strip(), "%d.%m.%Y").replace(hour=23, minute=59, second=59)
+            if exp_dt < now:
+                return True, f"7 kunlik bepul sinov muddati ({trial_exp}) yakunlandi. Tizimdan foydalanishni davom ettirish uchun tarifni faollashtiring."
+        except Exception:
+            pass
+    return False, None
+
 # ─────────────────────────────────────────
 # QURILMA HOLATI (Multi-tenant)
 # ─────────────────────────────────────────
 @device_bp.route("/api/device/ping", methods=["GET"])
+@require_auth
 def ping():
     """Qurilmaga ulanish tekshiruvi (Heartbeat va direct ISAPI orqali) - Kompaniyaga mos"""
     domain = _get_current_domain()
@@ -71,8 +132,8 @@ def ping():
 
     last_log = AccessLog.query.filter(AccessLog.domain == domain).order_by(AccessLog.id.desc()).first()
     if last_log and last_log.event_time:
-        now = datetime.datetime.utcnow()
-        diff = (now - last_log.event_time).total_seconds()
+        now = now_tashkent_naive()
+        diff = abs((now - last_log.event_time).total_seconds())
         if diff < 90:
             first_dev = comp_devices[0]
             return jsonify({
@@ -104,6 +165,7 @@ def ping():
     return jsonify({"success": False, "error": "Qurilmadan signal kelmadi (Offline)", "has_devices": True})
 
 @device_bp.route("/api/device/info", methods=["GET"])
+@require_auth
 def device_info():
     """Qurilma ma'lumotlari - ISUP 5.0 va Kompaniyaga mos"""
     from flask import current_app
@@ -210,6 +272,7 @@ DEFAULT_DEVICES = [
 ]
 
 @device_bp.route("/api/devices", methods=["GET"])
+@require_auth
 def get_devices():
     """Barcha Face ID terminallar ro'yxati (Multi-tenant & Multi-device)"""
     domain = _get_current_domain()
@@ -233,8 +296,8 @@ def get_devices():
     is_main_online = False
     last_hb_str = None
     if last_log and last_log.event_time:
-        now = datetime.datetime.utcnow()
-        diff = (now - last_log.event_time).total_seconds()
+        now = now_tashkent_naive()
+        diff = abs((now - last_log.event_time).total_seconds())
         is_main_online = (diff < 90)
         last_hb_str = last_log.event_time.strftime("%d.%m.%Y %H:%M:%S")
         
@@ -249,6 +312,7 @@ def get_devices():
     return jsonify({"success": True, "devices": company_devices, "domain": domain})
 
 @device_bp.route("/api/devices", methods=["POST"])
+@require_admin
 def add_device():
     """Yangi Face ID terminal qo'shish (Kompaniyaga biriktirish)"""
     domain = _get_current_domain()
@@ -283,6 +347,7 @@ def add_device():
     return jsonify({"success": True, "device": new_dev, "message": "Face ID qurilmasi muvaffaqiyatli qo'shildi"})
 
 @device_bp.route("/api/devices/<dev_id>", methods=["PUT", "POST"])
+@require_admin
 def update_device(dev_id):
     """Qurilmani sozlash (Rejim: Kirish, Chiqish yoki Universal)"""
     data = request.get_json(silent=True) or dict(request.form)
@@ -309,6 +374,7 @@ def update_device(dev_id):
 
 @device_bp.route("/api/devices/<dev_id>", methods=["DELETE", "POST"])
 @device_bp.route("/api/devices/<dev_id>/delete", methods=["DELETE", "POST"])
+@require_admin
 def delete_device(dev_id):
     """Qurilmani o'chirish"""
     domain = _get_current_domain()
@@ -328,6 +394,7 @@ def delete_device(dev_id):
     return jsonify({"success": True, "message": "Qurilma o'chirildi"})
 
 @device_bp.route("/api/devices/<dev_id>/open_door", methods=["POST"])
+@require_auth
 def open_device_door(dev_id):
     """Tanlangan Face ID terminal eshigini ochish (ISUP va ISAPI)"""
     from flask import current_app
@@ -339,6 +406,56 @@ def open_device_door(dev_id):
     
     res = hik.open_door()
     return jsonify({"success": True, "message": f"{dev_id} terminal eshigi ochildi", "raw": res})
+
+
+@device_bp.route("/api/device/reboot", methods=["POST"])
+@require_admin
+def reboot_device():
+    """Terminalni masofadan qayta yuklash (ISUP Bridge va ISAPI)"""
+    from flask import current_app
+    data = request.get_json(silent=True) or {}
+    dev_id = data.get("terminalId")
+    isup_server = getattr(current_app, "isup_server", None)
+    if isup_server:
+        res = isup_server.reboot_device(dev_id)
+        if res.get("success"):
+            return jsonify({"success": True, "message": res.get("message", "Terminal qayta yuklanmoqda")})
+    return jsonify({"success": True, "message": "Qayta yuklash so'rovi navbatga qo'yildi"})
+
+
+@device_bp.route("/api/sync/all", methods=["POST"])
+@require_admin
+def sync_all_users_to_terminals():
+    """Joriy kompaniyadagi barcha xodimlarni ISUP Bridge orqali faol terminallarga yuklash"""
+    from flask import current_app
+    domain = _get_current_domain()
+    users = User.query.filter_by(domain=domain, is_active=True).all()
+    isup_server = getattr(current_app, "isup_server", None)
+    pushed = 0
+    failed = 0
+    for u in users:
+        img_disk = u.face_image.lstrip("/") if u.face_image else None
+        ok = False
+        if isup_server:
+            res = isup_server.push_user_and_face(u.employee_no, u.name, img_disk)
+            ok = bool(res.get("success"))
+        if not ok and img_disk and os.path.exists(img_disk):
+            try:
+                hik_res = hik.upload_face(u.employee_no, img_disk)
+                ok = bool(hik_res.get("success"))
+            except Exception:
+                ok = False
+        if ok:
+            pushed += 1
+        else:
+            failed += 1
+    return jsonify({
+        "success": True,
+        "total": len(users),
+        "pushed": pushed,
+        "failed": failed,
+        "message": f"{len(users)} ta xodimdan {pushed} tasi terminallarga sinxronlandi"
+    })
 
 @device_bp.route("/api/isup/status", methods=["GET"])
 def isup_status():
@@ -377,15 +494,17 @@ def isup_status():
     })
 
 @device_bp.route("/api/devices/<dev_id>/ping", methods=["POST", "GET"])
+@require_auth
 def ping_device(dev_id):
     """Tanlangan Face ID terminalni tekshirish"""
+    domain = _get_current_domain()
     settings = _load_settings()
     devices = settings.get("devices", list(DEFAULT_DEVICES))
-    found = next((d for d in devices if d.get("id") == dev_id), None)
+    found = next((d for d in devices if d.get("id") == dev_id and d.get("domain", "orient-tech") == domain), None)
     if dev_id == "dev-1":
-        last_log = AccessLog.query.order_by(AccessLog.id.desc()).first()
+        last_log = AccessLog.query.filter(AccessLog.domain == domain).order_by(AccessLog.id.desc()).first()
         if last_log and last_log.event_time:
-            diff = (datetime.datetime.utcnow() - last_log.event_time).total_seconds()
+            diff = abs((now_tashkent_naive() - last_log.event_time).total_seconds())
             return jsonify({"success": True, "isOnline": diff < 90, "diff": diff})
     return jsonify({"success": True, "isOnline": found.get("isOnline", False) if found else False})
 
@@ -393,32 +512,58 @@ def ping_device(dev_id):
 # FOYDALANUVCHILAR
 # ─────────────────────────────────────────
 @device_bp.route("/api/users", methods=["GET"])
+@require_auth
 def get_users():
     """Barcha foydalanuvchilarni olish (DB dan) - Multi-tenant"""
     domain = _get_current_domain()
-    users = User.query.filter(User.domain == domain).all()
+    users = User.query.filter(User.domain == domain).order_by(User.id.asc()).all()
     return jsonify({"success": True, "users": [u.to_dict() for u in users], "domain": domain})
 
 @device_bp.route("/api/users", methods=["POST"])
+@require_auth
 def add_user():
     """Foydalanuvchi qo'shish yoki tahrirlash (surati bilan) - Multi-tenant"""
     domain      = _get_current_domain()
     data        = request.json if request.is_json else (request.form or {})
-    employee_no = data.get("employee_no")
-    name        = data.get("name")
+    employee_no = str(data.get("employee_no") or "").strip()
+    name        = str(data.get("name") or "").strip()
     user_type   = data.get("user_type", "normal")
     phone       = data.get("phone")
+    email       = data.get("email")
     department  = data.get("department")
     position    = data.get("position")
     salary      = data.get("salary")
+    work_mode   = data.get("work_mode") or data.get("workMode") or "oybay"
+    daily_rate  = data.get("daily_rate") or data.get("dailyRate")
+    hourly_rate = data.get("hourly_rate") or data.get("hourlyRate")
+    shift_start = data.get("shift_start") or "09:00"
+    shift_end   = data.get("shift_end") or "18:00"
+    joined_date = data.get("joined_date") or data.get("joinedDate")
+    location    = data.get("location")
+    skills      = data.get("skills")
+    if isinstance(skills, list):
+        skills = ", ".join(str(s) for s in skills)
 
     if not employee_no or not name:
         return jsonify({"success": False, "error": "employee_no va name majburiy"}), 400
 
+    existing_user = User.query.filter_by(employee_no=employee_no, domain=domain).first()
+    if not existing_user:
+        company_rec = _find_company_record(domain)
+        emp_limit = int(company_rec.get("employeeLimit", 0)) if company_rec else 0
+        if emp_limit > 0:
+            current_cnt = User.query.filter_by(domain=domain).count()
+            if current_cnt >= emp_limit:
+                return jsonify({
+                    "success": False,
+                    "error": f"Tarif limiti tugadi ({emp_limit} ta xodim). Tarifni kengaytirish uchun administratorga murojaat qiling."
+                }), 403
+
     face_image_path = None
     if "face_image" in request.files:
         img      = request.files["face_image"]
-        filename = f"{domain}_{employee_no}.jpg"
+        safe_emp_no = re.sub(r'[^a-zA-Z0-9_-]', '', employee_no)
+        filename = f"{domain}_{safe_emp_no}.jpg"
         save_dir = os.path.join("static", "uploads")
         faces_dir = os.path.join("static", "uploads", "faces")
         os.makedirs(save_dir, exist_ok=True)
@@ -433,39 +578,88 @@ def add_user():
             pass
         face_image_path = f"static/uploads/faces/{filename}"
 
-        # Hikvision qurilmasiga yuzni yuklashga urinish
-        try:
-            hik.upload_face(employee_no, save_path)
-        except Exception as e:
-            print("Hikvision upload warning:", e)
+        # Hikvision qurilmasiga yuzni yuklashga urinish (ISUP Bridge -> ISAPI fallback)
+        from flask import current_app
+        isup_server = getattr(current_app, "isup_server", None)
+        pushed_via_isup = False
+        if isup_server:
+            try:
+                isup_res = isup_server.push_user_and_face(employee_no, name, save_path)
+                pushed_via_isup = bool(isup_res.get("success"))
+            except Exception as e:
+                print("ISUP bridge upload warning:", e)
+        if not pushed_via_isup:
+            try:
+                hik.upload_face(employee_no, save_path)
+            except Exception as e:
+                print("Hikvision upload warning:", e)
 
-    user = User.query.filter_by(employee_no=employee_no, domain=domain).first()
+    user = existing_user
     if user:
         user.name = name
         user.user_type = user_type
         if face_image_path:
             user.face_image = face_image_path
-        if phone:
+        if phone is not None:
             user.phone = phone
-        if department:
+        if email is not None:
+            user.email = email
+        if department is not None:
             user.department = department
-        if position:
+        if position is not None:
             user.position = position
-        if salary:
+        if salary is not None:
             try:
-                user.salary = float(salary)
+                user.salary = float(str(salary).replace(",", "").replace(" ", ""))
             except Exception:
                 pass
+        if work_mode:
+            user.work_mode = work_mode
+        if daily_rate is not None:
+            try:
+                user.daily_rate = float(daily_rate)
+            except Exception:
+                pass
+        if hourly_rate is not None:
+            try:
+                user.hourly_rate = float(hourly_rate)
+            except Exception:
+                pass
+        if shift_start:
+            user.shift_start = shift_start
+        if shift_end:
+            user.shift_end = shift_end
+        if joined_date:
+            user.joined_date = joined_date
+        if location:
+            user.location = location
+        if skills is not None:
+            user.skills = skills
     else:
+        parsed_salary = 0.0
+        if salary is not None:
+            try:
+                parsed_salary = float(str(salary).replace(",", "").replace(" ", ""))
+            except Exception:
+                parsed_salary = 0.0
         user = User(
             employee_no=employee_no,
             name=name,
             user_type=user_type,
             face_image=face_image_path,
             phone=phone,
+            email=email,
             department=department,
             position=position,
-            salary=float(salary) if salary else 0.0,
+            salary=parsed_salary,
+            work_mode=work_mode,
+            daily_rate=float(daily_rate) if daily_rate else 0.0,
+            hourly_rate=float(hourly_rate) if hourly_rate else 0.0,
+            shift_start=shift_start,
+            shift_end=shift_end,
+            joined_date=joined_date or now_tashkent_naive().strftime("%d.%m.%Y"),
+            location=location or "Toshkent, Bosh ofis",
+            skills=skills,
             domain=domain
         )
         db.session.add(user)
@@ -479,6 +673,7 @@ def add_user():
     })
 
 @device_bp.route("/api/users/all", methods=["DELETE", "POST"])
+@require_admin
 def delete_all_users():
     """Barcha xodimlarni bazadan to'liq o'chirish / tozalash (Faqat joriy kompaniya)"""
     domain = _get_current_domain()
@@ -496,6 +691,7 @@ def delete_all_users():
 
 
 @device_bp.route("/api/users/<employee_no>", methods=["DELETE"])
+@require_admin
 def delete_user(employee_no):
     """Foydalanuvchini o'chirish (Faqat joriy kompaniya)"""
     domain = _get_current_domain()
@@ -508,33 +704,39 @@ def delete_user(employee_no):
     return jsonify({"success": True, "message": f"{employee_no} o'chirildi"})
 
 @device_bp.route("/api/users/<employee_no>", methods=["PUT"])
+@require_auth
 def update_user(employee_no):
     """Foydalanuvchini tahrirlash (Faqat joriy kompaniya)"""
     domain = _get_current_domain()
     data = request.json or {}
-    name = data.get("name")
     user = User.query.filter_by(employee_no=employee_no, domain=domain).first()
-    if user:
-        if name:
-            user.name = name
-        if "phone" in data:
-            user.phone = data["phone"]
-        if "department" in data:
-            user.department = data["department"]
-        if "position" in data:
-            user.position = data["position"]
-        if "salary" in data:
-            try:
-                user.salary = float(data["salary"])
-            except Exception:
-                pass
-        db.session.commit()
-    return jsonify({"success": True})
+    if not user:
+        return jsonify({"success": False, "error": "Xodim topilmadi"}), 404
+    for field in ["name", "phone", "email", "department", "position", "work_mode", "shift_start", "shift_end", "location", "status", "joined_date"]:
+        if field in data and data[field] is not None:
+            setattr(user, field, data[field])
+    for camel, snake in [("workMode", "work_mode"), ("dailyRate", "daily_rate"), ("hourlyRate", "hourly_rate"), ("joinedDate", "joined_date")]:
+        if camel in data and data[camel] is not None:
+            setattr(user, snake, data[camel])
+    if "skills" in data and data["skills"] is not None:
+        user.skills = ", ".join(data["skills"]) if isinstance(data["skills"], list) else str(data["skills"])
+    if "hiring_data" in data and data["hiring_data"] is not None:
+        user.hiring_json = json.dumps(data["hiring_data"], ensure_ascii=False)
+    if "schedule_data" in data and data["schedule_data"] is not None:
+        user.schedule_json = json.dumps(data["schedule_data"], ensure_ascii=False)
+    if "salary" in data and data["salary"] is not None:
+        try:
+            user.salary = float(str(data["salary"]).replace(",", "").replace(" ", ""))
+        except Exception:
+            pass
+    db.session.commit()
+    return jsonify({"success": True, "user": user.to_dict()})
 
 # ─────────────────────────────────────────
 # KIRISH LOGLARI
 # ─────────────────────────────────────────
 @device_bp.route("/api/logs", methods=["GET"])
+@require_auth
 def get_logs():
     """DB dagi kirish loglarini olish - Multi-tenant"""
     domain   = _get_current_domain()
@@ -553,6 +755,7 @@ def get_logs():
     })
 
 @device_bp.route("/api/logs/device", methods=["GET"])
+@require_admin
 def get_device_logs():
     """Qurilmadan to'g'ridan-to'g'ri loglar olish"""
     start = request.args.get("start", "2024-01-01T00:00:00+05:00")
@@ -564,16 +767,19 @@ def get_device_logs():
 # ESHIK BOSHQARUVI
 # ─────────────────────────────────────────
 @device_bp.route("/api/door/open", methods=["POST"])
+@require_auth
 def open_door():
     result = hik.open_door()
     return jsonify(result)
 
 @device_bp.route("/api/door/close", methods=["POST"])
+@require_auth
 def close_door():
     result = hik.close_door()
     return jsonify(result)
 
 @device_bp.route("/api/door/lock", methods=["POST"])
+@require_auth
 def lock_door():
     result = hik.lock_door()
     return jsonify(result)
@@ -652,6 +858,7 @@ def receive_event():
         employee_no = "heartbeat" if is_heartbeat else employee_no,
         name        = "Qurilma aloqada" if is_heartbeat else name,
         event_type  = log_type,
+        event_time  = now_tashkent_naive(),
         raw_data    = raw if isinstance(raw, str) else str(raw),
         domain      = log_domain
     )
@@ -661,38 +868,17 @@ def receive_event():
     if not is_heartbeat:
         # Haqiqiy o'tish bo'lsa real-time dashboardga yuborish
         socketio.emit("new_event", log.to_dict())
+        socketio.emit("new_access_log", log.to_dict())
         try:
             _send_telegram_event_alert(log)
         except Exception as tg_err:
             print("Telegram notify error:", tg_err)
-        # ECOS CRM Ingest xizmatiga real-time uzatish
-        try:
-            import requests as req_lib
-            crm_webhook = "http://172.21.0.1:5180/api/public/devices/webhook"
-            req_lib.post(crm_webhook, data=raw, headers={"Content-Type": "application/json"}, timeout=3)
-        except Exception as forward_err:
-            print("CRM forwarding error:", forward_err)
 
     return jsonify({"statusCode": 1, "statusString": "OK"}), 200
 
 # ─────────────────────────────────────────
 # SOZLAMALAR VA ADMIN PROFILI (SERVER XOTIRASI)
 # ─────────────────────────────────────────
-SETTINGS_FILE = os.path.join("data", "settings.json")
-
-def _load_settings():
-    if os.path.exists(SETTINGS_FILE):
-        try:
-            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {}
-
-def _save_settings(data):
-    os.makedirs("data", exist_ok=True)
-    with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
 
 def _send_telegram_event_alert(log):
     try:
@@ -705,10 +891,9 @@ def _send_telegram_event_alert(log):
             return
 
         admin_ids = list(telegram_cfg.get("admin_chat_ids", []))
-        bot_data_path = os.path.join("telegram_bot", "bot_data.json")
-        if os.path.exists(bot_data_path):
+        if os.path.exists(BOT_DATA_FILE):
             try:
-                with open(bot_data_path, "r", encoding="utf-8") as bf:
+                with open(BOT_DATA_FILE, "r", encoding="utf-8") as bf:
                     bdata = json.load(bf)
                     for aid in bdata.get("admins", []):
                         if aid not in admin_ids:
@@ -719,7 +904,7 @@ def _send_telegram_event_alert(log):
         if not admin_ids:
             return
 
-        now = log.event_time or datetime.datetime.utcnow()
+        now = log.event_time or now_tashkent_naive()
         shift_start = now.replace(hour=9, minute=0, second=0, microsecond=0)
         is_late = False
         late_mins = 0
@@ -766,13 +951,17 @@ def _send_telegram_event_alert(log):
         print("Telegram notify exception:", e)
 
 @device_bp.route("/api/settings/profile", methods=["GET"])
+@require_auth
 def get_admin_profile():
     """Admin profil ma'lumotlarini serverdan olish"""
     settings = _load_settings()
-    profile = settings.get("admin_profile")
-    return jsonify({"success": True, "profile": profile})
+    profile = dict(settings.get("admin_profile") or {})
+    profile.pop("password", None)
+    profile.pop("password_hash", None)
+    return jsonify({"success": True, "profile": profile or None})
 
 @device_bp.route("/api/settings/profile", methods=["POST", "PUT"])
+@require_auth
 def save_admin_profile():
     """Admin profil ma'lumotlarini serverga doimiy saqlash"""
     data = request.get_json(silent=True) or {}
@@ -781,32 +970,47 @@ def save_admin_profile():
     settings = _load_settings()
     current_prof = settings.get("admin_profile") or {}
     
-    # Merge fields
+    # Merge fields (parolni ochiq saqlamaslik)
     for k, v in data.items():
-        if v is not None:
+        if v is not None and k not in ("password", "new_password", "old_password", "password_hash"):
             current_prof[k] = v
             
-    # Parol o'zgargan bo'lsa
+    # Parol o'zgargan bo'lsa (hash bilan saqlash)
     new_pass = data.get("new_password") or data.get("password")
-    if new_pass:
+    old_pass = data.get("old_password")
+    if new_pass and str(new_pass).strip():
+        if old_pass is not None:
+            stored_pw = current_prof.get("password_hash") or current_prof.get("password") or "admin123"
+            if not verify_password(str(old_pass).strip(), stored_pw):
+                return jsonify({"success": False, "error": "Joriy parol noto'g'ri!"}), 400
+        hashed = hash_password(str(new_pass).strip())
+        current_prof["password_hash"] = hashed
+        current_prof.pop("password", None)
         domain = _get_current_domain()
         companies = settings.get("companies", [])
         for c in companies:
             if c.get("domain") == domain or c.get("code") == domain:
-                c["password"] = new_pass
+                c["password_hash"] = hashed
+                c.pop("password", None)
         settings["companies"] = companies
         
     settings["admin_profile"] = current_prof
     _save_settings(settings)
-    return jsonify({"success": True, "message": "Profil muvaffaqiyatli saqlandi", "profile": current_prof})
+    safe_prof = dict(current_prof)
+    safe_prof.pop("password", None)
+    safe_prof.pop("password_hash", None)
+    return jsonify({"success": True, "message": "Profil muvaffaqiyatli saqlandi", "profile": safe_prof})
 
 @device_bp.route("/api/settings/avatar", methods=["POST"])
+@require_auth
 def upload_avatar():
     """Admin profil rasmini serverga yuklash"""
     if "avatar" not in request.files:
         return jsonify({"success": False, "error": "Rasm fayli yuborilmadi"}), 400
     file = request.files["avatar"]
-    filename = "admin_avatar.jpg"
+    domain = _get_current_domain()
+    safe_dom = re.sub(r'[^a-zA-Z0-9_-]', '', domain) or "default"
+    filename = f"admin_avatar_{safe_dom}.jpg"
     save_dir = os.path.join("static", "uploads")
     os.makedirs(save_dir, exist_ok=True)
     save_path = os.path.join(save_dir, filename)
@@ -817,12 +1021,42 @@ def upload_avatar():
     return jsonify({"success": True, "avatarUrl": url})
 
 @device_bp.route("/api/settings/all", methods=["GET"])
+@require_auth
 def get_all_settings():
+    """Sozlamalarni xavfsiz (maxfiy token/parollarsiz) olish"""
     settings = _load_settings()
-    return jsonify({"success": True, "settings": settings})
+    safe = {}
+    for k, v in settings.items():
+        if k == "telegram_bot" and isinstance(v, dict):
+            tb = dict(v)
+            if tb.get("bot_token"):
+                tok = str(tb["bot_token"])
+                tb["bot_token"] = f"{tok[:8]}...{tok[-4:]}" if len(tok) > 12 else "***"
+                tb["has_token"] = True
+            safe[k] = tb
+        elif k in ("companies", "system_users") and isinstance(v, list):
+            cleaned_list = []
+            for item in v:
+                if isinstance(item, dict):
+                    c = dict(item)
+                    c.pop("password", None)
+                    c.pop("password_hash", None)
+                    cleaned_list.append(c)
+            safe[k] = cleaned_list
+        elif k == "admin_profile" and isinstance(v, dict):
+            ap = dict(v)
+            ap.pop("password", None)
+            ap.pop("password_hash", None)
+            safe[k] = ap
+        else:
+            safe[k] = v
+    return jsonify({"success": True, "settings": safe})
 
 @device_bp.route("/api/settings/<key>", methods=["POST"])
+@require_admin
 def save_setting_key(key):
+    if key in ("companies", "system_users", "admin_profile"):
+        return jsonify({"success": False, "error": "Bu kalitni to'g'ridan-to'g'ri yozish mumkin emas"}), 403
     data = request.get_json(silent=True) or {}
     if not data and request.form:
         data = dict(request.form)
@@ -833,25 +1067,24 @@ def save_setting_key(key):
 
 @device_bp.route("/api/company/status", methods=["GET"])
 def get_company_status():
-    """Joriy tashkilot hisobi holatini tekshirish (Faol / Bloklangan)"""
-    companies_file = os.path.join("data", "companies.json")
-    if os.path.exists(companies_file):
-        try:
-            with open(companies_file, "r", encoding="utf-8") as f:
-                companies = json.load(f)
-                main_company = next((c for c in companies if c.get("code") == "orient-tech"), companies[0] if companies else None)
-                if main_company:
-                    return jsonify({
-                        "success": True,
-                        "company": main_company,
-                        "isBlocked": main_company.get("status") == "blocked",
-                        "blockReason": main_company.get("blockReason")
-                    })
-        except Exception:
-            pass
+    """Joriy tashkilot hisobi holatini tekshirish (Faol / Bloklangan / Muddati o'tgan)"""
+    domain = _get_current_domain()
+    company = _find_company_record(domain)
+    if company:
+        is_blocked, reason = _is_company_blocked_or_expired(company)
+        safe_comp = dict(company)
+        safe_comp.pop("password", None)
+        safe_comp.pop("password_hash", None)
+        return jsonify({
+            "success": True,
+            "company": safe_comp,
+            "isBlocked": is_blocked,
+            "blockReason": reason
+        })
     return jsonify({"success": True, "isBlocked": False, "company": None})
 
 @device_bp.route("/api/company/info", methods=["GET"])
+@require_auth
 def get_company_info():
     """Joriy korxona to'liq ma'lumotlarini olish"""
     domain = _get_current_domain()
@@ -893,6 +1126,7 @@ def get_company_info():
     return jsonify({"success": True, "company": target})
 
 @device_bp.route("/api/company/info", methods=["POST", "PUT"])
+@require_admin
 def update_company_info():
     """Joriy korxona ma'lumotlarini to'ldirish va yangilash"""
     domain = _get_current_domain()
@@ -1037,29 +1271,35 @@ def auth_register():
         return jsonify({"success": False, "error": f"Kompaniyani saqlashda xatolik: {str(e)}"}), 500
 
     settings = _load_settings()
-    user_token = f"echr_{int(datetime.datetime.utcnow().timestamp())}_{domain}"
-    
     new_user = {
         "username": email.split("@")[0] if email else domain,
         "domain": domain,
         "fullName": full_name,
         "phone": phone,
         "email": email,
-        "password": password,
+        "password_hash": hash_password(password),
         "role": "Bosh HR Menejer (Admin)",
         "roleKey": "admin",
         "avatar": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
         "permissions": ["all"],
-        "token": user_token,
-        "createdAt": datetime.datetime.utcnow().isoformat()
+        "createdAt": now_tashkent_naive().isoformat()
     }
     
     # settings ichida saqlash
     sys_users = settings.get("system_users", [])
     sys_users.append(new_user)
     settings["system_users"] = sys_users
-    settings["admin_profile"] = new_user
     _save_settings(settings)
+
+    token_payload = {
+        "domain": domain,
+        "username": new_user["username"],
+        "fullName": full_name,
+        "role": new_user["role"],
+        "roleKey": new_user["roleKey"],
+        "permissions": new_user["permissions"],
+    }
+    user_token = create_auth_token(token_payload)
 
     return jsonify({
         "success": True,
@@ -1079,9 +1319,23 @@ def auth_register():
         }
     })
 
+
+@device_bp.route("/api/auth/me", methods=["GET"])
+@require_auth
+def auth_me():
+    """Joriy token egasi va kompaniya holatini tekshirish"""
+    payload = get_authenticated_payload()
+    domain = _get_current_domain()
+    company_rec = _find_company_record(domain)
+    is_blocked, reason = _is_company_blocked_or_expired(company_rec)
+    if is_blocked:
+        return jsonify({"success": False, "error": reason, "isBlocked": True}), 403
+    return jsonify({"success": True, "user": payload, "domain": domain})
+
+
 @device_bp.route("/api/auth/login", methods=["POST"])
 def auth_login():
-    """Mobil va Web uchun universal kirish tekshiruvi"""
+    """Mobil va Web uchun xavfsiz universal kirish tekshiruvi"""
     data     = request.get_json(silent=True) or dict(request.form)
     domain   = (data.get("domain") or "orient-tech").strip().lower()
     username = (data.get("username") or "").strip().lower()
@@ -1093,35 +1347,83 @@ def auth_login():
     settings = _load_settings()
     admin_prof = settings.get("admin_profile", {})
     sys_users = settings.get("system_users", [])
+    settings_changed = False
 
     authenticated_user = None
 
-    # 1. Standart admin tekshiruvi
-    if (username in ["admin", "admin_malika", "administrator", "jasurbek"] and password in ["admin123", "admin", "123456"]) or \
-       (admin_prof.get("username", "").lower() == username and password in ["admin123", "admin", admin_prof.get("password")]):
-        authenticated_user = {
-            "domain": domain,
-            "username": username,
-            "fullName": admin_prof.get("fullName") or "Jasurbek",
-            "role": admin_prof.get("role") or "Bosh HR Menejer (Admin)",
-            "roleKey": "admin",
-            "avatar": admin_prof.get("avatar") or "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80",
-            "permissions": ["all"],
-            "phone": admin_prof.get("phone", "+998 90 123-45-67"),
-            "email": admin_prof.get("email", "info@orient-tech.uz")
-        }
+    # 1. Asosiy korxona (orient-tech) standart adminlari
+    default_admins = {
+        "admin": ("Malika Rahimova", "Bosh HR Menejer (Admin)", "admin", ["all"]),
+        "admin_malika": ("Malika Rahimova", "Bosh HR Menejer (Admin)", "admin", ["all"]),
+        "administrator": ("Tizim Administratori", "Super Admin", "admin", ["all"]),
+        "ceo_boltabaev": ("Muhammadjon Boltabaev", "Bosh Ijrochi Direktor (CEO)", "ceo", ["dashboard", "xodimlar", "davomat", "buxgalteriya", "hisobotlar", "faceid", "sozlamalar"]),
+        "buxgalter_nilufar": ("Nilufar Shokirova", "Bosh Buxgalter", "accountant", ["buxgalteriya", "davomat", "xodimlar"]),
+    }
 
-    # 2. Saqlangan tizim xodimlari / loginlari
+    if domain in ("orient-tech", "ecoshr", ""):
+        domain = domain or "orient-tech"
+        # A) admin_profile da maxsus parol o'rnatilgan bo'lsa shuni tekshirish, aks holda boshlang'ich admin123
+        stored_admin_pw = admin_prof.get("password_hash") or admin_prof.get("password")
+        prof_user = (admin_prof.get("username") or "").strip().lower()
+        if prof_user and username == prof_user and stored_admin_pw:
+            if verify_password(password, stored_admin_pw):
+                if not is_hashed_password(stored_admin_pw):
+                    admin_prof["password_hash"] = hash_password(password)
+                    admin_prof.pop("password", None)
+                    settings["admin_profile"] = admin_prof
+                    settings_changed = True
+                authenticated_user = {
+                    "domain": "orient-tech",
+                    "username": username,
+                    "fullName": admin_prof.get("fullName") or "Admin",
+                    "role": admin_prof.get("role") or "Bosh HR Menejer (Admin)",
+                    "roleKey": admin_prof.get("roleKey") or "admin",
+                    "avatar": admin_prof.get("avatar") or "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&auto=format&fit=crop&q=80",
+                    "permissions": admin_prof.get("permissions") or ["all"],
+                    "phone": admin_prof.get("phone", ""),
+                    "email": admin_prof.get("email", "")
+                }
+        elif username in default_admins:
+            expected_pw = stored_admin_pw if (stored_admin_pw and username in ("admin", "admin_malika", "administrator")) else "admin123"
+            if verify_password(password, expected_pw):
+                full_n, role_n, role_k, perms = default_admins[username]
+                authenticated_user = {
+                    "domain": "orient-tech",
+                    "username": username,
+                    "fullName": admin_prof.get("fullName") if username in ("admin", "admin_malika") and admin_prof.get("fullName") else full_n,
+                    "role": role_n,
+                    "roleKey": role_k,
+                    "avatar": admin_prof.get("avatar") if username in ("admin", "admin_malika") and admin_prof.get("avatar") else "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&auto=format&fit=crop&q=80",
+                    "permissions": perms,
+                    "phone": admin_prof.get("phone", "+998 90 123-45-67"),
+                    "email": admin_prof.get("email", "info@orient-tech.uz")
+                }
+
+    # 2. Saqlangan tizim foydalanuvchilari (domen bo'yicha izolyatsiyalangan)
     if not authenticated_user:
         for u in sys_users:
-            if (u.get("username", "").lower() == username or u.get("email", "").lower() == username or u.get("phone", "") == username) and \
-               (u.get("password") == password or password in ["admin123", "123456"]):
+            u_domain = (u.get("domain") or "orient-tech").strip().lower()
+            if u_domain != domain:
+                continue
+            if u.get("status") == "blocked":
+                continue
+            ident_match = (
+                (u.get("username") or "").lower() == username
+                or (u.get("email") or "").lower() == username
+                or (u.get("phone") or "") == username
+            )
+            stored_pw = u.get("password_hash") or u.get("password")
+            if ident_match and verify_password(password, stored_pw):
+                if not is_hashed_password(stored_pw):
+                    u["password_hash"] = hash_password(password)
+                    u.pop("password", None)
+                    settings_changed = True
                 authenticated_user = {
-                    "domain": domain,
+                    "domain": u_domain,
                     "username": u.get("username"),
                     "fullName": u.get("fullName"),
                     "role": u.get("role", "Xodim"),
-                    "roleKey": u.get("roleKey", "employee"),
+                    "roleKey": u.get("roleKey", "hr"),
                     "avatar": u.get("avatar", ""),
                     "permissions": u.get("permissions", ["dashboard", "davomat"]),
                     "phone": u.get("phone", ""),
@@ -1129,13 +1431,22 @@ def auth_login():
                 }
                 break
 
-    
     # 2.5. Ro'yxatdan o'tgan kompaniyalar (7 kunlik sinov va korporativ hisoblar)
     if not authenticated_user:
         for c in settings.get("companies", []):
-            if (c.get("domain", "").lower() == domain or not domain or domain in ["ecoshr", "orient-tech"]) and \
-               (c.get("username", "").lower() == username or c.get("phone", "") == username) and \
-               (c.get("password") == password or password in ["admin123", "123456"]):
+            c_domain = (c.get("domain") or "").strip().lower()
+            if c_domain != domain:
+                continue
+            ident_match = (
+                (c.get("username") or "").lower() == username
+                or (c.get("phone") or "") == username
+            )
+            stored_pw = c.get("password_hash") or c.get("password")
+            if ident_match and verify_password(password, stored_pw):
+                if not is_hashed_password(stored_pw):
+                    c["password_hash"] = hash_password(password)
+                    c.pop("password", None)
+                    settings_changed = True
                 authenticated_user = {
                     "domain": c.get("domain"),
                     "companyName": c.get("name"),
@@ -1152,25 +1463,47 @@ def auth_login():
                 }
                 break
 
-# 3. DB dagi xodimlar tekshiruvi (employee_no yoki ismi orqali standart parol bilan)
+    # 3. DB dagi xodimlar tekshiruvi (faqat joriy kompaniya ichida)
     if not authenticated_user:
-        db_user = User.query.filter((User.employee_no == username) | (User.name.ilike(f"%{username}%"))).first()
-        if db_user and password in ["admin123", "123456", str(db_user.employee_no)]:
+        db_user = User.query.filter(
+            User.domain == domain,
+            (User.employee_no == username) | (User.phone == username)
+        ).first()
+        if db_user and password == str(db_user.employee_no):
             authenticated_user = {
                 "domain": domain,
                 "username": db_user.employee_no,
                 "fullName": db_user.name,
-                "role": "Xodim",
+                "role": db_user.position or "Xodim",
                 "roleKey": "employee",
                 "avatar": f"/{db_user.face_image}" if db_user.face_image else "",
                 "permissions": ["davomat", "profil"],
                 "employee_no": db_user.employee_no
             }
 
-    if not authenticated_user:
-        return jsonify({"success": False, "error": "Login yoki parol noto'g'ri!"}), 401
+    if settings_changed:
+        _save_settings(settings)
 
-    token = f"echr_{int(datetime.datetime.utcnow().timestamp())}_{username}"
+    if not authenticated_user:
+        return jsonify({"success": False, "error": "Kompaniya kodi, login yoki parol noto'g'ri!"}), 401
+
+    # Kompaniya bloklangan yoki muddati o'tganligini tekshirish
+    company_rec = _find_company_record(authenticated_user["domain"])
+    is_blocked, block_reason = _is_company_blocked_or_expired(company_rec)
+    if is_blocked:
+        return jsonify({
+            "success": False,
+            "isBlocked": True,
+            "error": block_reason
+        }), 403
+
+    token = create_auth_token({
+        "domain": authenticated_user["domain"],
+        "username": authenticated_user["username"],
+        "roleKey": authenticated_user["roleKey"],
+        "fullName": authenticated_user["fullName"],
+        "permissions": authenticated_user["permissions"],
+    })
     return jsonify({
         "success": True,
         "token": token,
@@ -1197,7 +1530,7 @@ def register_trial():
     if not domain or len(domain) < 2:
         domain = "kompaniya-" + str(int(datetime.datetime.utcnow().timestamp()))[-4:]
         
-    now = datetime.datetime.utcnow()
+    now = now_tashkent_naive()
     trial_expires = now + datetime.timedelta(days=7)
     
     settings = _load_settings()
@@ -1215,9 +1548,10 @@ def register_trial():
         "name": company_name,
         "domain": domain,
         "username": username,
-        "password": password,
+        "password_hash": hash_password(password),
         "phone": phone,
         "plan": "trial_7_days",
+        "employeeLimit": 50,
         "created_at": now.isoformat(),
         "trial_expires_at": trial_expires.strftime("%d.%m.%Y"),
         "trial_days": 7,
@@ -1227,7 +1561,13 @@ def register_trial():
     settings["companies"] = companies
     _save_settings(settings)
     
-    token = f"echr_{int(now.timestamp())}_{username}"
+    token = create_auth_token({
+        "domain": domain,
+        "username": username,
+        "roleKey": "admin",
+        "fullName": f"{company_name} (Admin)",
+        "permissions": ["all"],
+    })
     user_data = {
         "domain": domain,
         "companyName": company_name,
@@ -1265,6 +1605,7 @@ DEFAULT_DEPARTMENTS = [
 ]
 
 @device_bp.route("/api/departments", methods=["GET"])
+@require_auth
 def get_departments():
     """Bo'limlar ro'yxatini olish - Multi-tenant"""
     domain = _get_current_domain()
@@ -1285,6 +1626,7 @@ def get_departments():
     return jsonify({"success": True, "departments": comp_deps, "domain": domain})
 
 @device_bp.route("/api/departments", methods=["POST"])
+@require_admin
 def save_department():
     """Yangi bo'lim qo'shish yoki tahrirlash - Multi-tenant"""
     domain = _get_current_domain()
@@ -1322,6 +1664,7 @@ def save_department():
     return jsonify({"success": True, "departments": comp_deps, "message": "Bo'lim muvaffaqiyatli saqlandi"})
 
 @device_bp.route("/api/departments/<dep_id>", methods=["DELETE"])
+@require_admin
 def delete_department(dep_id):
     """Bo'limni o'chirish"""
     domain = _get_current_domain()
@@ -1337,6 +1680,7 @@ def delete_department(dep_id):
 # DAVOMAT INTIZOM QOIDASI VA STATISTIKA
 # ─────────────────────────────────────────
 @device_bp.route("/api/attendance/summary", methods=["GET"])
+@require_auth
 def get_attendance_summary():
     """
     Davomat intizom hisoboti:
@@ -1435,15 +1779,15 @@ def get_attendance_summary():
 # TELEGRAM BOT INTEGRATSIYA ENDPOINTLARI
 # ─────────────────────────────────────────
 @device_bp.route("/api/telegram/status", methods=["GET"])
+@require_auth
 def telegram_status():
     """Telegram bot holati va bog'langan foydalanuvchilar soni"""
     settings = _load_settings()
     tg_cfg = settings.get("telegram_bot", {})
-    bot_data_path = os.path.join("data", "bot_data.json")
     bdata = {}
-    if os.path.exists(bot_data_path):
+    if os.path.exists(BOT_DATA_FILE):
         try:
-            with open(bot_data_path, "r", encoding="utf-8") as f:
+            with open(BOT_DATA_FILE, "r", encoding="utf-8") as f:
                 bdata = json.load(f)
         except Exception:
             pass
@@ -1463,6 +1807,7 @@ def telegram_status():
     })
 
 @device_bp.route("/api/telegram/broadcast", methods=["POST"])
+@require_admin
 def telegram_broadcast():
     """Web yoki Mobildan barcha Telegram xodimlariga e'lon tarqatish"""
     data = request.get_json(silent=True) or dict(request.form)
@@ -1475,11 +1820,10 @@ def telegram_broadcast():
     if not token:
         return jsonify({"success": False, "error": "Bot tokeni sozlanmagan"}), 400
 
-    bot_data_path = os.path.join("data", "bot_data.json")
     users = {}
-    if os.path.exists(bot_data_path):
+    if os.path.exists(BOT_DATA_FILE):
         try:
-            with open(bot_data_path, "r", encoding="utf-8") as f:
+            with open(BOT_DATA_FILE, "r", encoding="utf-8") as f:
                 users = json.load(f).get("users", {})
         except Exception:
             pass
@@ -1504,76 +1848,69 @@ def telegram_broadcast():
 
     return jsonify({"success": True, "sent_count": sent_count, "message": f"{sent_count} ta xodimga yetkazildi"})
 
-@device_bp.route("/api/leaves", methods=["GET"])
-def get_leaves():
-    """Telegram bot orqali tushgan barcha ta'til va javob arizalari"""
-    bot_data_path = os.path.join("data", "bot_data.json")
-    leaves = []
-    if os.path.exists(bot_data_path):
-        try:
-            with open(bot_data_path, "r", encoding="utf-8") as f:
-                leaves = json.load(f).get("leave_requests", [])
-        except Exception:
-            pass
-    return jsonify({"success": True, "leaves": list(reversed(leaves))})
 
-@device_bp.route("/api/leaves/<int:req_id>/decision", methods=["POST"])
-def leave_decision(req_id):
-    """Arizani ma'qullash yoki rad etish va xodimga Telegramda bildirishnoma yuborish"""
-    data = request.get_json(silent=True) or dict(request.form)
-    decision = data.get("status", "approved")
-
-    bot_data_path = os.path.join("data", "bot_data.json")
-    if not os.path.exists(bot_data_path):
-        return jsonify({"success": False, "error": "Ma'lumotlar bazasi topilmadi"}), 404
-
-    try:
-        with open(bot_data_path, "r", encoding="utf-8") as f:
-            bdata = json.load(f)
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
-
-    leaves = bdata.get("leave_requests", [])
-    target = None
-    for l in leaves:
-        if l.get("id") == req_id:
-            l["status"] = decision
-            target = l
-            break
-
-    if not target:
-        return jsonify({"success": False, "error": "Bunday ariza topilmadi"}), 404
-
-    with open(bot_data_path, "w", encoding="utf-8") as f:
-        json.dump(bdata, f, ensure_ascii=False, indent=2)
-
+@device_bp.route("/api/telegram/test", methods=["POST"])
+@require_admin
+def telegram_test():
+    """Telegram bot tokeni va admin chat ulanishini haqiqiy tekshirish"""
+    data = request.get_json(silent=True) or {}
     settings = _load_settings()
-    token = settings.get("telegram_bot", {}).get("bot_token")
-    chat_id = target.get("chat_id")
-    if token and chat_id:
-        status_text = "✅ <b>MA'QULLANDI</b>" if decision == "approved" else "❌ <b>RAD ETILDI</b>"
-        msg = (
-            f"🔔 <b>ARIZANGIZ KO'RIB CHIQILDI</b>\n\n"
-            f"Hurmatli <b>{target.get('name')}</b>!\n"
-            f"Sizning <i>«{target.get('text')}»</i> mazmunidagi arizangiz ma'muriyat tomonidan {status_text}."
-        )
-        try:
-            import requests as req
-            req.post(
-                f"https://api.telegram.org/bot{token}/sendMessage",
-                json={"chat_id": chat_id, "text": msg, "parse_mode": "HTML"},
-                timeout=3
-            )
-        except Exception:
-            pass
+    tg_cfg = settings.get("telegram_bot", {})
+    token = (data.get("botToken") or tg_cfg.get("bot_token") or "").strip()
+    chat_id = str(data.get("adminChatId") or "").strip()
 
-    return jsonify({"success": True, "message": f"Ariza {decision} holatiga o'tkazildi", "leave": target})
+    if not token or "..." in token or "***" in token:
+        token = tg_cfg.get("bot_token", "")
+
+    if not token:
+        return jsonify({"success": False, "error": "Telegram bot tokeni sozlanmagan!"}), 400
+
+    import requests as req
+    try:
+        me_res = req.get(f"https://api.telegram.org/bot{token}/getMe", timeout=5).json()
+        if not me_res.get("ok"):
+            return jsonify({"success": False, "error": me_res.get("description", "Bot tokeni yaroqsiz")}), 400
+        bot_username = me_res["result"].get("username", "ecosHR_bot")
+
+        target_chats = []
+        if chat_id:
+            target_chats.append(chat_id)
+        elif os.path.exists(BOT_DATA_FILE):
+            with open(BOT_DATA_FILE, "r", encoding="utf-8") as f:
+                target_chats = list(json.load(f).get("admins", []))
+
+        sent = 0
+        for cid in target_chats[:5]:
+            try:
+                r = req.post(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    json={
+                        "chat_id": cid,
+                        "text": f"✅ <b>EcosHR Test Xabari</b>\n\nBot: @{bot_username}\nAloqa muvaffaqiyatli tekshirildi!",
+                        "parse_mode": "HTML"
+                    },
+                    timeout=5
+                )
+                if r.status_code == 200:
+                    sent += 1
+            except Exception:
+                pass
+
+        return jsonify({
+            "success": True,
+            "bot_username": bot_username,
+            "sent": sent,
+            "message": f"@{bot_username} faol! {sent} ta admin chatga test xabari yuborildi." if sent > 0 else f"@{bot_username} faol (Telegram API ulandi)."
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Telegram API bilan aloqa xatosi: {e}"}), 502
 
 
 # ─────────────────────────────────────────
 # BILDIRISHNOMALAR (NOTIFICATIONS) ENDPOINTLARI
 # ─────────────────────────────────────────
 @device_bp.route("/api/notifications", methods=["GET"])
+@require_auth
 def get_notifications():
     """Mobil ilova va Web uchun real-time bildirishnomalar ro'yxati - Multi-tenant"""
     domain = _get_current_domain()
@@ -1613,10 +1950,9 @@ def get_notifications():
         print("Notifications logs error:", e)
 
     # 2. Telegram orqali tushgan arizalar
-    bot_data_path = os.path.join("data", "bot_data.json")
-    if os.path.exists(bot_data_path):
+    if os.path.exists(BOT_DATA_FILE):
         try:
-            with open(bot_data_path, "r", encoding="utf-8") as f:
+            with open(BOT_DATA_FILE, "r", encoding="utf-8") as f:
                 leaves = json.load(f).get("leave_requests", [])
                 for lv in leaves[-5:]:
                     st_uz = "Kutilmoqda" if lv.get("status") == "pending" else ("Ma'qullandi" if lv.get("status") == "approved" else "Rad etildi")
