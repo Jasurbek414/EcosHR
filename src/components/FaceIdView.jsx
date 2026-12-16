@@ -109,18 +109,26 @@ export default function FaceIdView({ employees: propEmployees = [], onSelectEmpl
   // Add or Edit terminal handler (persisted on server)
   const handleSaveTerminal = async (termData) => {
     if (editingTerminal) {
-      await FaceIdApi.updateTerminal(termData.id, termData);
+      const res = await FaceIdApi.updateTerminal(termData.id, termData);
+      if (res?.success === false) {
+        showToast(`⚠️ ${res.error || "Terminalni yangilab bo'lmadi"}`);
+        return;
+      }
       setTerminals(prev => prev.map(t => t.id === termData.id ? termData : t));
       showToast(`"${termData.name}" terminali yangilandi`);
     } else {
       const res = await FaceIdApi.addTerminal(termData);
+      if (res?.success === false) {
+        showToast(`⚠️ ${res.error || "Terminal qo'shib bo'lmadi"}`);
+        return;
+      }
       const saved = res?.device ? {
         ...termData,
         id: res.device.id,
         serialNumber: res.device.serialNumber || termData.serialNumber
       } : termData;
       setTerminals(prev => [saved, ...prev]);
-      showToast(`Yangi "${saved.name}" terminali muvaffaqiyatli qo'shildi`);
+      showToast(`Yangi "${saved.name}" terminali kompaniyangizga biriktirildi`);
     }
     setEditingTerminal(null);
   };
@@ -128,7 +136,11 @@ export default function FaceIdView({ employees: propEmployees = [], onSelectEmpl
   const handleDeleteTerminal = async (id) => {
     const term = terminals.find(t => t.id === id);
     if (window.confirm(`Rostdan ham "${term?.name || 'terminal'}" ni o'chirmoqchimisiz?`)) {
-      await FaceIdApi.deleteTerminal(id);
+      const res = await FaceIdApi.deleteTerminal(id);
+      if (res?.success === false) {
+        showToast(`⚠️ ${res.error || "Terminalni o'chirishda xato"}`);
+        return;
+      }
       setTerminals(prev => prev.filter(t => t.id !== id));
       showToast("Terminal tizimdan o'chirildi");
     }
@@ -136,13 +148,21 @@ export default function FaceIdView({ employees: propEmployees = [], onSelectEmpl
 
   const handleRemoteUnlock = async (id) => {
     const term = terminals.find(t => t.id === id);
-    await FaceIdApi.openDoor(id);
+    const res = await FaceIdApi.openDoor(id);
+    if (res?.success === false) {
+      showToast(`⚠️ ${res.error || "Eshikni ochib bo'lmadi"}`);
+      return;
+    }
     showToast(`🟢 ${term?.name || 'Terminal'}: Eshik masofadan 4 soniyaga ochildi!`);
   };
 
   const handleRebootTerminal = async (id) => {
     const term = terminals.find(t => t.id === id);
-    await FaceIdApi.rebootTerminal(id);
+    const res = await FaceIdApi.rebootTerminal(id);
+    if (res?.success === false) {
+      showToast(`⚠️ ${res.error || "Terminalni qayta yuklab bo'lmadi"}`);
+      return;
+    }
     showToast(`🔄 ${term?.name || 'Terminal'}: Qayta yuklash signali yuborildi...`);
   };
 

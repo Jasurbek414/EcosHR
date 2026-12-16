@@ -1,5 +1,5 @@
 from flask import Flask
-from flask_socketio import SocketIO
+from flask_socketio import SocketIO, join_room
 from flask_sqlalchemy import SQLAlchemy
 from dotenv import load_dotenv
 import os
@@ -55,6 +55,51 @@ def create_app():
         except ImportError:
             async_mode = "threading"
     socketio.init_app(app, cors_allowed_origins="*", async_mode=async_mode)
+
+    @socketio.on("connect")
+    def _handle_socket_connect(auth=None):
+        """Authenticate WebSocket client and bind it strictly to its company room."""
+        from flask import request
+        from app.utils.security import decode_auth_token
+
+        token = ""
+        if isinstance(auth, dict):
+            token = auth.get("token") or ""
+        if not token:
+            token = request.args.get("token") or ""
+        if not token:
+            auth_hdr = request.headers.get("Authorization", "")
+            if auth_hdr.lower().startswith("bearer "):
+                token = auth_hdr[7:].strip()
+
+        payload = decode_auth_token(token)
+        if not payload or not payload.get("domain"):
+            return False
+
+        domain = str(payload["domain"]).strip().lower()
+        join_room(f"company:{domain}")
+
+    @socketio.on("join_company")
+    def _handle_join_company(data=None):
+        """Allow verified token holders to join their own company room only."""
+        from flask import request
+        from app.utils.security import decode_auth_token
+
+        token = ""
+        if isinstance(data, dict):
+            token = data.get("token") or ""
+        if not token:
+            auth_hdr = request.headers.get("Authorization", "")
+            if auth_hdr.lower().startswith("bearer "):
+                token = auth_hdr[7:].strip()
+
+        payload = decode_auth_token(token)
+        if not payload or not payload.get("domain"):
+            return {"ok": False}
+
+        domain = str(payload["domain"]).strip().lower()
+        join_room(f"company:{domain}")
+        return {"ok": True, "domain": domain}
 
     # Blueprint'larni ro'yxatga olish
     from app.routes.api import device_bp

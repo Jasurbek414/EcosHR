@@ -6,6 +6,7 @@ import {
   Download
 } from 'lucide-react';
 import { API_BASE } from '../../services/api';
+import { AuthService } from '../../services/auth';
 
 export default function LiveEventsFeed({ initialEvents = [] }) {
   const [events, setEvents] = useState(initialEvents);
@@ -26,7 +27,12 @@ export default function LiveEventsFeed({ initialEvents = [] }) {
       return;
     }
 
+    const currentDomain = (AuthService.getDomain() || '').toLowerCase();
+    const token = AuthService.getToken();
+
     const socket = io(API_BASE, {
+      auth: { token },
+      query: { token },
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 5
     });
@@ -36,6 +42,9 @@ export default function LiveEventsFeed({ initialEvents = [] }) {
 
     const handleIncomingLog = (log) => {
       if (!log) return;
+      if (log.domain && currentDomain && String(log.domain).toLowerCase() !== currentDomain) {
+        return;
+      }
       const empNo = String(log.employee_no || log.employeeNo || '');
       const eventTime = log.event_time ? String(log.event_time).replace('T', ' ').slice(11, 19) : new Date().toTimeString().slice(0, 8);
       const photoPath = log.image_path || log.photo || '';

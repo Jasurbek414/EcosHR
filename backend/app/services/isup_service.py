@@ -137,9 +137,15 @@ class ISUP5Server:
                         }
                         self.active_connections[device_id] = conn
 
-                        print(f"[✓] ISUP [CMS] {device_id} ({client_ip}) muvaffaqiyatli ro'yxatdan o'tdi.")
-                        self._sync_device_with_settings(self.connected_devices[device_id])
-                        self._notify_device_status(device_id, "online", self.connected_devices[device_id])
+                        owner_domain, _ = self._find_device_owner(device_id, dev_info.get("serial"))
+                        self.connected_devices[device_id]["domain"] = owner_domain
+
+                        if owner_domain:
+                            print(f"[✓] ISUP [CMS] {device_id} ({client_ip}) -> kompaniya '{owner_domain}' ro'yxatdan o'tdi.")
+                            self._sync_device_with_settings(self.connected_devices[device_id])
+                            self._notify_device_status(device_id, "online", self.connected_devices[device_id], domain=owner_domain)
+                        else:
+                            print(f"[!] ISUP [CMS] {device_id} ({client_ip}) ulandi, lekin birorta kompaniyaga biriktirilmagan (izolyatsiya)")
 
                     elif handshake_done:
                         # Keep-alive / Heartbeat
@@ -163,7 +169,7 @@ class ISUP5Server:
                         pass
 
                     # Hodisa paketini tahlil qilish
-                    self._process_alarm_packet(data, client_ip)
+                    self._process_alarm_packet(data, client_ip, device_id=device_id)
 
         except (socket.timeout, ConnectionResetError, BrokenPipeError):
             pass
@@ -212,7 +218,7 @@ class ISUP5Server:
 
         return info
 
-    def _process_alarm_packet(self, data, client_ip):
+    def _process_alarm_packet(self, data, client_ip, device_id=None):
         """Face ID o'tish hodisasi (Alarm XML/JSON va surat)ni qayta ishlash"""
         try:
             raw_text = data.decode("utf-8", errors="ignore")
@@ -223,6 +229,13 @@ class ISUP5Server:
             event_type = "access"
             event_time = datetime.datetime.now()
             similarity = 98.5
+            dev_serial = None
+
+            m_ser = re.search(r'<(?:serialNo|serialNumber|deviceID)[^>]*>([^<]+)</(?:serialNo|serialNumber|deviceID)>', raw_text, re.I)
+            if not m_ser:
+                m_ser = re.search(r'"(?:serialNo|serialNumber|deviceID|deviceSerial)"\s*:\s*"([^"]+)"', raw_text, re.I)
+            if m_ser:
+                dev_serial = m_ser.group(1).strip()
 
             # XML yoki JSON qidirish
             # 1. employeeNoString yoki employeeNo
@@ -260,29 +273,67 @@ class ISUP5Server:
                         f.write(jpeg_bytes)
                     photo_path = f"/static/uploads/events/{filename}"
 
-            # Agar xodim aniqlangan bo'lsa, ma'lumotlar bazasiga yozish
+            # Agar xodim aniqlangan bo'lsa, faqat egasi aniqlangan kompaniya bazasiga yozish
             if emp_no:
-                print(f"[★] ISUP 5.0 Face ID Voqeasi: Xodim #{emp_no} ({emp_name}) - {event_type} - {client_ip}")
-                self._save_access_log(emp_no, emp_name, event_type, similarity, photo_path, client_ip)
+                print(f"[★] ISUP 5.0 Face ID Voqeasi: Xodim #{emp_no} ({emp_name}) - {event_type} - {client_ip} dev={device_id or dev_serial}")
+                self._save_access_log(
+                    emp_no, emp_name, event_type, similarity, photo_path, client_ip,
+                    device_id=device_id, dev_serial=dev_serial
+                )
 
         except Exception as e:
             print(f"[-] Alarm paketini qayta ishlashda xato: {e}")
 
-    def _save_access_log(self, emp_no, emp_name, event_type, similarity, photo_path, client_ip):
-        """Voqeani SQLite bazasiga yozish va WebSocket orqali efirga uzatish"""
-        domain = "orient-tech"
-        
+    def _load_registered_devices(self):
+        settings_file = os.path.join(self.data_dir, "settings.json")
+        if not os.path.exists(settings_file):
+            return []
+        try:
+            with open(settings_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data.get("devices") or []
+        except Exception:
+            return []
+
+    def _find_device_owner(self, device_id=None, serial=None):
+        """Terminal ID yoki seriya raqami bo'yicha faqat ro'yxatdan o'tgan kompaniya domenini topish."""
+        candidates = set()
+        if device_id:
+            candidates.add(str(device_id).strip().lower())
+        if serial:
+            candidates.add(str(serial).strip().lower())
+        if not candidates:
+            return None, None
+
+        for d in self._load_registered_devices():
+            d_id = str(d.get("id") or "").strip().lower()
+            d_ser = str(d.get("serialNumber") or "").strip().lower()
+            d_dev_id = str(d.get("deviceId") or "").strip().lower()
+            if (d_id and d_id in candidates) or (d_ser and d_ser in candidates) or (d_dev_id and d_dev_id in candidates):
+                owner = str(d.get("domain") or "orient-tech").strip().lower()
+                return owner, d
+        return None, None
+
+    def _save_access_log(self, emp_no, emp_name, event_type, similarity, photo_path, client_ip, device_id=None, dev_serial=None):
+        """Voqeani faqat egasi tasdiqlangan kompaniya bazasiga yozish va uning WebSocket xonasiga uzatish"""
+        domain, _ = self._find_device_owner(device_id, dev_serial)
+        if not domain and device_id and device_id in self.connected_devices:
+            domain = self.connected_devices[device_id].get("domain")
+
+        if not domain:
+            print(f"[!] Izolyatsiya: ro'yxatdan o'tmagan ISUP terminal ({device_id or dev_serial or client_ip}) hodisasi saqlanmadi")
+            return
+
         # Flask ilovasi kontekstida bazaga yozish
         if self.app:
             with self.app.app_context():
                 try:
                     from app.models.models import db, User, AccessLog
                     
-                    # Foydalanuvchini bazadan qidirish
-                    user = User.query.filter_by(employee_no=str(emp_no)).first()
+                    # Foydalanuvchini FAQAT shu kompaniya ichidan qidirish
+                    user = User.query.filter_by(employee_no=str(emp_no), domain=domain).first()
                     if user:
                         emp_name = user.name
-                        domain = user.domain or domain
                         if not photo_path and user.face_image:
                             photo_path = user.face_image
 
@@ -296,15 +347,17 @@ class ISUP5Server:
                         similarity=float(similarity),
                         image_path=photo_path,
                         domain=domain,
-                        raw_data=f"ISUP 5.0 TCP [{client_ip}]"
+                        raw_data=f"ISUP 5.0 TCP [{client_ip}] dev={device_id or dev_serial or ''}"
                     )
                     db.session.add(new_log)
                     db.session.commit()
 
                     log_dict = new_log.to_dict()
-                    # Real-time WebSocket bildirishnomasi
+                    room_name = f"company:{domain}"
+                    # Real-time WebSocket bildirishnomasi — FAQAT shu kompaniya xonasiga
                     if self.socketio:
-                        self.socketio.emit("new_access_log", log_dict)
+                        self.socketio.emit("new_access_log", log_dict, to=room_name)
+                        self.socketio.emit("new_event", log_dict, to=room_name)
                         self.socketio.emit("device_event", {
                             "type": "access",
                             "employee_no": emp_no,
@@ -312,10 +365,11 @@ class ISUP5Server:
                             "time": event_dt.strftime("%H:%M:%S"),
                             "photo": photo_path,
                             "domain": domain
-                        })
+                        }, to=room_name)
 
-                    # Telegram xabarnoma yuborish
-                    self._send_telegram_notification(emp_no, emp_name, event_type, photo_path)
+                    # Telegram xabarnoma yuborish (kompaniya bo'yicha)
+                    if domain == "orient-tech":
+                        self._send_telegram_notification(emp_no, emp_name, event_type, photo_path)
 
                 except Exception as ex:
                     print(f"[-] Bazaga yozishda xatolik: {ex}")
@@ -335,60 +389,53 @@ class ISUP5Server:
             pass
 
     def _sync_device_with_settings(self, dev):
-        """Ulangan qurilmani settings.json ga qo'shish yoki yangilash"""
+        """Faqat allaqachon kompaniyaga biriktirilgan qurilma statusini yangilash (begona qurilma qo'shmaydi)"""
         settings_file = os.path.join(self.data_dir, "settings.json")
         try:
-            data = {}
-            if os.path.exists(settings_file):
-                with open(settings_file, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-            
+            if not os.path.exists(settings_file):
+                return
+            with open(settings_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+
             devices = data.get("devices", [])
-            existing = False
+            updated = False
+            dev_id = str(dev.get("id") or "").strip().lower()
+            dev_serial = str(dev.get("serialNumber") or "").strip().lower()
             for d in devices:
-                if d.get("id") == dev["id"] or d.get("serialNumber") == dev["serialNumber"]:
+                d_id = str(d.get("id") or "").strip().lower()
+                d_ser = str(d.get("serialNumber") or "").strip().lower()
+                d_dev_id = str(d.get("deviceId") or "").strip().lower()
+                if (dev_id and dev_id in (d_id, d_ser, d_dev_id)) or (dev_serial and dev_serial in (d_id, d_ser, d_dev_id)):
                     d["status"] = "online"
+                    d["isOnline"] = True
                     d["lastPing"] = "Hozir"
                     d["ipAddress"] = dev["ip"]
                     d["protocol"] = "ISUP 5.0 (Online)"
-                    existing = True
+                    updated = True
                     break
-            
-            if not existing:
-                devices.append({
-                    "id": dev["id"],
-                    "name": dev["name"],
-                    "model": dev["model"],
-                    "serialNumber": dev["serialNumber"],
-                    "ipAddress": dev["ip"],
-                    "port": dev["port"],
-                    "protocol": "ISUP 5.0 (Online)",
-                    "connectionType": "isup",
-                    "direction": "AUTO",
-                    "status": "online",
-                    "lastPing": "Hozir",
-                    "domain": "orient-tech"
-                })
-            
-            data["devices"] = devices
-            with open(settings_file, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
-        except Exception as e:
-            print(f"[-] Settings ga qurilmani yozishda xato: {e}")
 
-    def _notify_device_status(self, dev_id, status, details=None):
-        """SocketIO orqali qurilma statusini brauzer va mobil ilovaga yuborish"""
-        if self.socketio:
+            if updated:
+                data["devices"] = devices
+                with open(settings_file, "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"[-] Settings da qurilmani yangilashda xato: {e}")
+
+    def _notify_device_status(self, dev_id, status, details=None, domain=None):
+        """SocketIO orqali qurilma statusini faqat tegishli kompaniya xonasiga yuborish"""
+        if self.socketio and domain:
             payload = {
                 "device_id": dev_id,
                 "status": status,
                 "protocol": "ISUP 5.0",
+                "domain": domain,
                 "details": details or {}
             }
-            self.socketio.emit("device_status_update", payload)
+            self.socketio.emit("device_status_update", payload, to=f"company:{domain}")
 
     def _check_devices_health(self):
-        """Har 15 soniyada qurilmalarning onlayn ekanini tekshiruvchi fon oqimi (Direct TCP + Local ISUP Bridge)"""
+        """Har 15 soniyada faqat ro'yxatdan o'tgan terminallar onlaynligini tekshirish"""
+        use_shared_bridge = os.getenv("ALLOW_SHARED_ISUP_BRIDGE", "false").lower() == "true"
         bridge_urls = [
             "http://127.0.0.1:8099/devices",
             "http://172.24.0.1:8099/devices",
@@ -405,9 +452,12 @@ class ISUP5Server:
                 if dev.get("source") != "bridge":
                     if now - dev.get("last_seen", 0) > 90:
                         dev["status"] = "offline"
-                        self._notify_device_status(dev_id, "offline", dev)
+                        self._notify_device_status(dev_id, "offline", dev, domain=dev.get("domain"))
 
-            # 2. Serverdagi ISUP Bridge (port 8099) dan ulangan qurilmalarni sinxronlash
+            # 2. Umumiy bridge faqat ruxsat berilganda va FAQAT EcosHR da ro'yxatdan o'tgan terminallar uchun tekshiriladi
+            if not use_shared_bridge:
+                continue
+
             for url in bridge_urls:
                 try:
                     import urllib.request
@@ -420,17 +470,21 @@ class ISUP5Server:
                             if not b_id:
                                 continue
                             serial = bdev.get("serial", b_id)
+                            owner_domain, _ = self._find_device_owner(b_id, serial)
+                            if not owner_domain:
+                                continue
                             self.connected_devices[b_id] = {
                                 "id": b_id,
                                 "name": f"Terminal ({serial})",
                                 "model": "Hikvision MinMoe (ISUP 5.0)",
                                 "serialNumber": serial,
-                                "ip": "ISUP-Bridge (62.169.27.106)",
+                                "ip": "ISUP-Bridge",
                                 "port": 7660,
                                 "protocol": "ISUP 5.0",
                                 "status": "online",
                                 "last_seen": now,
                                 "source": "bridge",
+                                "domain": owner_domain,
                                 "lUserID": bdev.get("lUserID", 0)
                             }
                             self._sync_device_with_settings(self.connected_devices[b_id])
@@ -439,7 +493,9 @@ class ISUP5Server:
                     pass
 
     def _get_bridge_base_url(self):
-        """Serverdagi faol ISUP Bridge manzilini aniqlash"""
+        """Faqat ruxsat etilganda faol ISUP Bridge manzilini aniqlash"""
+        if os.getenv("ALLOW_SHARED_ISUP_BRIDGE", "false").lower() != "true":
+            return None
         import urllib.request
         for bh in ["http://127.0.0.1:8099", "http://172.24.0.1:8099", "http://172.17.0.1:8099", "http://host.docker.internal:8099"]:
             try:
@@ -451,22 +507,39 @@ class ISUP5Server:
                 pass
         return None
 
-    def _resolve_target_luserid(self, device_id=None):
-        if device_id and device_id in self.connected_devices and self.connected_devices[device_id].get("source") == "bridge":
-            return self.connected_devices[device_id].get("lUserID", 0)
-        for dev in self.connected_devices.values():
-            if dev.get("source") == "bridge":
-                return dev.get("lUserID", 0)
-        return 0
+    def _resolve_target_luserids(self, device_id=None, allowed_device_ids=None):
+        """Faqat kompaniyaning o'ziga tegishli ulangan bridge lUserID larini qaytarish"""
+        allowed_set = {str(x).strip().lower() for x in (allowed_device_ids or []) if x}
+        if allowed_device_ids is not None and not allowed_set:
+            return []
 
-    def push_user_and_face(self, employee_no, name, image_path=None, device_id=None):
-        """ISUP Bridge orqali terminalga xodim va yuz rasmini yuklash"""
+        targets = []
+        for dev in self.connected_devices.values():
+            if dev.get("source") != "bridge":
+                continue
+            d_id = str(dev.get("id") or "").strip().lower()
+            d_ser = str(dev.get("serialNumber") or "").strip().lower()
+            if device_id:
+                req_id = str(device_id).strip().lower()
+                if req_id not in (d_id, d_ser):
+                    continue
+            if allowed_device_ids is not None:
+                if d_id not in allowed_set and d_ser not in allowed_set:
+                    continue
+            targets.append(dev.get("lUserID", 0))
+        return targets
+
+    def push_user_and_face(self, employee_no, name, image_path=None, device_id=None, allowed_device_ids=None):
+        """Faqat joriy kompaniya terminallariga xodim va yuz rasmini yuklash"""
+        l_uids = self._resolve_target_luserids(device_id=device_id, allowed_device_ids=allowed_device_ids)
+        if not l_uids:
+            return {"success": False, "error": "Kompaniyaga biriktirilgan faol ISUP Bridge terminal topilmadi"}
+
         bridge = self._get_bridge_base_url()
         if not bridge:
-            return {"success": False, "error": "ISUP Bridge topilmadi"}
+            return {"success": False, "error": "ISUP Bridge faol emas"}
 
         import requests as req_lib
-        l_uid = self._resolve_target_luserid(device_id)
         emp_str = str(employee_no)
 
         user_payload = {
@@ -486,50 +559,58 @@ class ISUP5Server:
             }
         }
         try:
-            r_user = req_lib.post(
-                f"{bridge}/ISAPI/AccessControl/UserInfo/Record?format=json&devIndex={l_uid}",
-                json=user_payload,
-                timeout=8
-            )
-            face_ok = True
+            all_ok = False
+            last_status = 500
             face_msg = ""
-            if image_path and os.path.exists(image_path):
-                meta = json.dumps({
-                    "faceLibType": "blackFD",
-                    "FDID": "1",
-                    "FPID": emp_str
-                })
-                with open(image_path, "rb") as img_f:
-                    r_face = req_lib.post(
-                        f"{bridge}/ISAPI/Intelligent/FDLib/FDSetUp?format=json&devIndex={l_uid}",
-                        files={
-                            "FaceDataRecord": (None, meta, "application/json"),
-                            "img": (f"{emp_str}.jpg", img_f, "image/jpeg")
-                        },
-                        timeout=12
-                    )
-                    face_ok = r_face.status_code == 200
-                    if not face_ok:
-                        face_msg = r_face.text[:200]
+            for l_uid in l_uids:
+                r_user = req_lib.post(
+                    f"{bridge}/ISAPI/AccessControl/UserInfo/Record?format=json&devIndex={l_uid}",
+                    json=user_payload,
+                    timeout=8
+                )
+                last_status = r_user.status_code
+                face_ok = True
+                if image_path and os.path.exists(image_path):
+                    meta = json.dumps({
+                        "faceLibType": "blackFD",
+                        "FDID": "1",
+                        "FPID": emp_str
+                    })
+                    with open(image_path, "rb") as img_f:
+                        r_face = req_lib.post(
+                            f"{bridge}/ISAPI/Intelligent/FDLib/FDSetUp?format=json&devIndex={l_uid}",
+                            files={
+                                "FaceDataRecord": (None, meta, "application/json"),
+                                "img": (f"{emp_str}.jpg", img_f, "image/jpeg")
+                            },
+                            timeout=12
+                        )
+                        face_ok = r_face.status_code == 200
+                        if not face_ok:
+                            face_msg = r_face.text[:200]
+                if r_user.status_code == 200 and face_ok:
+                    all_ok = True
             return {
-                "success": r_user.status_code == 200 and face_ok,
-                "user_status": r_user.status_code,
-                "face_ok": face_ok,
-                "message": face_msg or "ISUP Bridge orqali terminalga yuborildi"
+                "success": all_ok,
+                "user_status": last_status,
+                "face_ok": all_ok,
+                "message": face_msg or "Kompaniya terminallariga muvaffaqiyatli yuborildi"
             }
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def reboot_device(self, device_id=None):
-        """ISUP Bridge orqali terminalni qayta yuklash"""
+    def reboot_device(self, device_id=None, allowed_device_ids=None):
+        """Faqat kompaniya egasi bo'lgan terminalni qayta yuklash"""
+        l_uids = self._resolve_target_luserids(device_id=device_id, allowed_device_ids=allowed_device_ids)
+        if not l_uids:
+            return {"success": False, "error": "Tanlangan terminal ushbu kompaniyada faol emas"}
         bridge = self._get_bridge_base_url()
         if not bridge:
             return {"success": False, "error": "ISUP Bridge topilmadi"}
-        l_uid = self._resolve_target_luserid(device_id)
         try:
             import urllib.request
             req = urllib.request.Request(
-                f"{bridge}/ISAPI/System/reboot?devIndex={l_uid}",
+                f"{bridge}/ISAPI/System/reboot?devIndex={l_uids[0]}",
                 method="PUT",
                 data=b""
             )
@@ -538,29 +619,39 @@ class ISUP5Server:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def open_door(self, device_id=None):
-        """ISUP orqali ulangan terminalga eshikni ochish buyrug'i"""
-        # 1. Agar qurilma bridge orqali ulangan bo'lsa
-        if device_id and device_id in self.connected_devices and self.connected_devices[device_id].get("source") == "bridge":
-            l_uid = self.connected_devices[device_id].get("lUserID", 0)
-            bridge_hosts = ["http://127.0.0.1:8099", "http://172.24.0.1:8099", "http://172.17.0.1:8099"]
-            payload = b"<RemoteControlDoor><cmd>open</cmd><doorNo>1</doorNo></RemoteControlDoor>"
-            for bh in bridge_hosts:
+    def open_door(self, device_id=None, allowed_device_ids=None):
+        """Faqat kompaniyaning o'z terminaliga eshikni ochish buyrug'i"""
+        allowed_set = {str(x).strip().lower() for x in (allowed_device_ids or []) if x}
+        if allowed_device_ids is not None and not allowed_set:
+            return {"success": False, "error": "Kompaniyaga terminal biriktirilmagan"}
+
+        # 1. Agar qurilma bridge orqali ulangan bo'lsa (egasi tekshirilgan)
+        l_uids = self._resolve_target_luserids(device_id=device_id, allowed_device_ids=allowed_device_ids)
+        if l_uids and os.getenv("ALLOW_SHARED_ISUP_BRIDGE", "false").lower() == "true":
+            bridge = self._get_bridge_base_url()
+            if bridge:
+                payload = b"<RemoteControlDoor><cmd>open</cmd><doorNo>1</doorNo></RemoteControlDoor>"
                 try:
                     import urllib.request
-                    url = f"{bh}/ISAPI/AccessControl/RemoteControl/door/1?devIndex={l_uid}"
+                    url = f"{bridge}/ISAPI/AccessControl/RemoteControl/door/1?devIndex={l_uids[0]}"
                     req = urllib.request.Request(url, data=payload, method="PUT", headers={"Content-Type": "application/xml"})
                     with urllib.request.urlopen(req, timeout=5) as resp:
                         return {"success": True, "message": "Eshik ochish buyrug'i ISUP Bridge orqali yuborildi"}
                 except Exception:
                     pass
 
-        # 2. Agar terminal to'g'ridan-to'g'ri aktiv TCP ulanishda bo'lsa
+        # 2. Agar kompaniya terminali to'g'ridan-to'g'ri aktiv TCP ulanishda bo'lsa
         conn = None
         if device_id and device_id in self.active_connections:
-            conn = self.active_connections[device_id]
-        elif self.active_connections:
-            conn = next(iter(self.active_connections.values()))
+            if allowed_device_ids is None or str(device_id).strip().lower() in allowed_set:
+                conn = self.active_connections[device_id]
+        elif self.active_connections and allowed_device_ids is not None:
+            for dev_k, c in self.active_connections.items():
+                dev_meta = self.connected_devices.get(dev_k, {})
+                d_ser = str(dev_meta.get("serialNumber") or "").strip().lower()
+                if str(dev_k).strip().lower() in allowed_set or d_ser in allowed_set:
+                    conn = c
+                    break
 
         if conn:
             try:
@@ -575,13 +666,23 @@ class ISUP5Server:
             except Exception as e:
                 return {"success": False, "error": f"Buyruq yuborishda xato: {e}"}
         
-        return {"success": False, "error": "ISUP 5.0 orqali ulangan faol terminal topilmadi"}
+        return {"success": False, "error": "Ushbu kompaniya uchun faol ISUP 5.0 terminal topilmadi"}
 
-    def get_online_devices(self):
-        """Barcha hozirda ulangan faol ISUP terminallari ro'yxati"""
+    def get_online_devices(self, domain=None, allowed_device_ids=None):
+        """Faqat ruxsat berilgan kompaniyaga tegishli ulangan ISUP terminallar ro'yxati"""
         now = time.time()
+        allowed_set = {str(x).strip().lower() for x in (allowed_device_ids or []) if x}
         online = []
         for dev_id, dev in self.connected_devices.items():
-            if now - dev.get("last_seen", 0) <= 90:
-                online.append(dev)
+            if now - dev.get("last_seen", 0) > 90:
+                continue
+            d_id = str(dev.get("id") or "").strip().lower()
+            d_ser = str(dev.get("serialNumber") or "").strip().lower()
+            if domain and dev.get("domain") != domain:
+                if not allowed_set or (d_id not in allowed_set and d_ser not in allowed_set):
+                    continue
+            elif allowed_device_ids is not None:
+                if d_id not in allowed_set and d_ser not in allowed_set:
+                    continue
+            online.append(dev)
         return online

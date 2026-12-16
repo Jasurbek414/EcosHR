@@ -113,14 +113,59 @@ def _is_company_blocked_or_expired(company: dict | None):
 # ─────────────────────────────────────────
 # QURILMA HOLATI (Multi-tenant)
 # ─────────────────────────────────────────
+def _get_company_devices(domain, settings=None):
+    """Faqat berilgan kompaniyaga tegishli terminallar ro'yxatini qaytarish"""
+    s = settings if settings is not None else _load_settings()
+    all_devs = s.get("devices") or []
+    return [d for d in all_devs if str(d.get("domain") or "orient-tech").strip().lower() == domain]
+
+
+def _get_company_device_identifiers(domain, settings=None):
+    """Kompaniyaga tegishli barcha terminal ID va seriya raqamlari ro'yxati"""
+    ids = []
+    for d in _get_company_devices(domain, settings):
+        for key in ("id", "serialNumber", "deviceId"):
+            val = str(d.get(key) or "").strip()
+            if val:
+                ids.append(val)
+    return ids
+
+
+def _find_company_device(dev_id, domain, settings=None):
+    """Faqat shu kompaniyaga tegishli terminalni topish"""
+    target = str(dev_id or "").strip()
+    for d in _get_company_devices(domain, settings):
+        if str(d.get("id") or "").strip() == target or str(d.get("serialNumber") or "").strip() == target:
+            return d
+    return None
+
+
+def _get_lan_hik_client(domain, dev_id=None, settings=None):
+    """Faqat kompaniyaning o'z LAN terminaliga ISAPI klienti qaytarish (hech qachon begona terminalga emas)"""
+    devs = _get_company_devices(domain, settings)
+    target = None
+    if dev_id:
+        target = _find_company_device(dev_id, domain, settings)
+    if not target:
+        target = next((d for d in devs if str(d.get("connectionType") or "").lower() == "lan" and d.get("ipAddress")), None)
+    if target and str(target.get("connectionType") or "").lower() == "lan" and target.get("ipAddress"):
+        return HikvisionDevice(
+            ip=target.get("ipAddress"),
+            username=target.get("username") or "admin",
+            password=target.get("password") or ""
+        )
+    if domain == "orient-tech" and os.getenv("ALLOW_LEGACY_LAN_DEVICE", "false").lower() == "true":
+        return hik
+    return None
+
+
 @device_bp.route("/api/device/ping", methods=["GET"])
 @require_auth
 def ping():
-    """Qurilmaga ulanish tekshiruvi (Heartbeat va direct ISAPI orqali) - Kompaniyaga mos"""
+    """Qurilmaga ulanish tekshiruvi (Heartbeat va kompaniya terminali orqali) - Multi-tenant"""
     domain = _get_current_domain()
     settings = _load_settings()
-    all_devices = settings.get("devices", [])
-    comp_devices = [d for d in all_devices if d.get("domain", "orient-tech") == domain]
+    comp_devices = _get_company_devices(domain, settings)
 
     if not comp_devices:
         return jsonify({
@@ -129,6 +174,31 @@ def ping():
             "has_devices": False,
             "domain": domain
         })
+
+    from flask import current_app
+    isup_server = getattr(current_app, "isup_server", None)
+    if isup_server:
+        allowed_ids = _get_company_device_identifiers(domain, settings)
+        online_devs = isup_server.get_online_devices(domain=domain, allowed_device_ids=allowed_ids)
+        if online_devs:
+            active_dev = online_devs[0]
+            return jsonify({
+                "success": True,
+                "has_devices": True,
+                "data": {
+                    "DeviceInfo": {
+                        "deviceName": active_dev.get("name", "Face ID Terminal"),
+                        "model": active_dev.get("model", "DS-K1T673DX"),
+                        "firmwareVersion": "V4.10.0",
+                        "serialNumber": active_dev.get("serialNumber", ""),
+                        "macAddress": "",
+                        "localIP": active_dev.get("ip", ""),
+                        "deviceType": "Access Controller (ACS)",
+                        "protocol": "ISUP 5.0 (Online)",
+                        "hardwareVersion": "V1.0.0"
+                    }
+                }
+            })
 
     last_log = AccessLog.query.filter(AccessLog.domain == domain).order_by(AccessLog.id.desc()).first()
     if last_log and last_log.event_time:
@@ -154,9 +224,10 @@ def ping():
                 }
             })
 
-    if domain == "orient-tech":
+    lan_client = _get_lan_hik_client(domain, settings=settings)
+    if lan_client:
         try:
-            result = hik.ping()
+            result = lan_client.ping()
             if result.get("success"):
                 return jsonify(result)
         except Exception:
@@ -167,16 +238,17 @@ def ping():
 @device_bp.route("/api/device/info", methods=["GET"])
 @require_auth
 def device_info():
-    """Qurilma ma'lumotlari - ISUP 5.0 va Kompaniyaga mos"""
+    """Qurilma ma'lumotlari - faqat joriy kompaniya terminali"""
     from flask import current_app
     domain = _get_current_domain()
     settings = _load_settings()
-    all_devices = settings.get("devices", [])
-    
-    # 1. Agar ISUP 5.0 orqali ulangan aktiv terminal bo'lsa
+    comp_devices = _get_company_devices(domain, settings)
+
+    # 1. Faqat shu kompaniyaga biriktirilgan aktiv ISUP terminalni tekshirish
     isup_server = getattr(current_app, "isup_server", None)
-    if isup_server and isup_server.connected_devices:
-        online_devs = list(isup_server.connected_devices.values())
+    if isup_server and comp_devices:
+        allowed_ids = _get_company_device_identifiers(domain, settings)
+        online_devs = isup_server.get_online_devices(domain=domain, allowed_device_ids=allowed_ids)
         if online_devs:
             active_dev = online_devs[0]
             return jsonify({
@@ -196,7 +268,6 @@ def device_info():
                 }
             })
 
-    comp_devices = [d for d in all_devices if d.get("domain", "orient-tech") == domain]
     if not comp_devices:
         return jsonify({
             "success": False,
@@ -224,150 +295,149 @@ def device_info():
 # ─────────────────────────────────────────
 
 # ─────────────────────────────────────────
-# MULTI-DEVICE FACE ID TERMINALLAR BOSHQARUVI
+# MULTI-DEVICE FACE ID TERMINALLAR BOSHQARUVI (QAT'IY IZOLYATSIYA)
 # ─────────────────────────────────────────
-DEFAULT_DEVICES = [
-    {
-        "id": "dev-1",
-        "name": "Bosh Kirish Eshigi (Turniket #1)",
-        "model": "Hikvision DS-K1T673DX",
-        "serialNumber": "DS-K1T673DX20240326V041000ENFD2880612",
-        "ipAddress": "192.168.23.51",
-        "macAddress": "04:03:12:16:77:D6",
-        "location": "Bosh kirish zali (Turniket 1)",
-        "direction_mode": "both",
-        "protocol": "ISUP 5.0 (Ehome)",
-        "firmwareVersion": "V4.10.0 build 240326",
-        "isOnline": False,
-        "lastHeartbeat": None
-    },
-    {
-        "id": "dev-2",
-        "name": "Orqa Xizmat Eshigi (Turniket #2)",
-        "model": "Hikvision DS-K1T341AM",
-        "serialNumber": "DS-K1T341AM20240410V030200ENFD1122334",
-        "ipAddress": "192.168.23.52",
-        "macAddress": "04:03:12:16:77:E1",
-        "location": "Xodimlar va ombor kirishi",
-        "direction_mode": "entry",
-        "protocol": "ISUP 5.0 (Ehome)",
-        "firmwareVersion": "V3.2.0 build 240410",
-        "isOnline": False,
-        "lastHeartbeat": None
-    },
-    {
-        "id": "dev-3",
-        "name": "Ofis Chiqish Turniketi",
-        "model": "Hikvision DS-K1T341AM",
-        "serialNumber": "DS-K1T341AM20240410V030200ENFD5566778",
-        "ipAddress": "192.168.23.53",
-        "macAddress": "04:03:12:16:77:F2",
-        "location": "Chiqish zali",
-        "direction_mode": "exit",
-        "protocol": "ISUP 5.0 (Ehome)",
-        "firmwareVersion": "V3.2.0 build 240410",
-        "isOnline": False,
-        "lastHeartbeat": None
-    }
-]
 
 @device_bp.route("/api/devices", methods=["GET"])
 @require_auth
 def get_devices():
-    """Barcha Face ID terminallar ro'yxati (Multi-tenant & Multi-device)"""
+    """Faqat joriy kompaniyaga tegishli Face ID terminallar ro'yxati"""
+    from flask import current_app
     domain = _get_current_domain()
     settings = _load_settings()
-    all_devices = settings.get("devices")
-    if all_devices is None:
-        all_devices = list(DEFAULT_DEVICES)
-        settings["devices"] = all_devices
-        _save_settings(settings)
-    
-    # Har bir qurilmada domain bo'lishini ta'minlash
-    for d in all_devices:
-        if "domain" not in d:
-            d["domain"] = "orient-tech"
+    company_devices = [dict(d) for d in _get_company_devices(domain, settings)]
 
-    # Faqat so'ralgan kompaniya qurilmalarini ajratib olamiz
-    company_devices = [d for d in all_devices if d.get("domain") == domain]
-    
-    # Heartbeat tekshiruvi shu kompaniya loglari bo'yicha
+    isup_server = getattr(current_app, "isup_server", None)
+    online_map = {}
+    if isup_server:
+        allowed_ids = _get_company_device_identifiers(domain, settings)
+        for odev in isup_server.get_online_devices(domain=domain, allowed_device_ids=allowed_ids):
+            for k in (odev.get("id"), odev.get("serialNumber")):
+                if k:
+                    online_map[str(k).strip().lower()] = odev
+
+    # Heartbeat tekshiruvi faqat shu kompaniya loglari bo'yicha
     last_log = AccessLog.query.filter(AccessLog.domain == domain).order_by(AccessLog.id.desc()).first()
-    is_main_online = False
+    is_recent_log = False
     last_hb_str = None
     if last_log and last_log.event_time:
         now = now_tashkent_naive()
         diff = abs((now - last_log.event_time).total_seconds())
-        is_main_online = (diff < 90)
+        is_recent_log = (diff < 90)
         last_hb_str = last_log.event_time.strftime("%d.%m.%Y %H:%M:%S")
-        
+
     for i, d in enumerate(company_devices):
-        if i == 0:
-            d["isOnline"] = is_main_online
-            if is_main_online:
-                d["lastHeartbeat"] = last_hb_str
-        elif "isOnline" not in d:
-            d["isOnline"] = False
+        d.pop("password", None)
+        d_id_low = str(d.get("id") or "").strip().lower()
+        d_ser_low = str(d.get("serialNumber") or "").strip().lower()
+        matched_isup = online_map.get(d_ser_low) or online_map.get(d_id_low)
+        if matched_isup:
+            d["isOnline"] = True
+            d["status"] = "online"
+            d["lastPing"] = f"{int(time.time() - matched_isup.get('last_seen', time.time()))}s oldin"
+        elif i == 0 and is_recent_log:
+            d["isOnline"] = True
+            d["status"] = "online"
+            d["lastHeartbeat"] = last_hb_str
+        else:
+            d["isOnline"] = bool(d.get("isOnline", False))
+            if not d["isOnline"] and not d.get("status"):
+                d["status"] = "offline"
 
     return jsonify({"success": True, "devices": company_devices, "domain": domain})
 
 @device_bp.route("/api/devices", methods=["POST"])
 @require_admin
 def add_device():
-    """Yangi Face ID terminal qo'shish (Kompaniyaga biriktirish)"""
+    """Yangi Face ID terminal qo'shish (Faqat shu kompaniyaga biriktirish, dublikat seriyani bloklash)"""
     domain = _get_current_domain()
     data = request.get_json(silent=True) or dict(request.form)
-    name = data.get("name") or "Yangi Face ID Terminal"
-    model = data.get("model") or "Hikvision DS-K1T341AM"
-    ip = data.get("ipAddress") or data.get("ip") or "192.168.1.100"
-    location = data.get("location") or "Kirish eshigi"
-    direction_mode = data.get("direction_mode") or data.get("directionMode") or "both"
-    
+    name = str(data.get("name") or "Yangi Face ID Terminal").strip()
+    model = str(data.get("model") or "Hikvision DS-K1T341AM").strip()
+    ip = str(data.get("ipAddress") or data.get("ip") or "").strip()
+    location = str(data.get("location") or "Kirish eshigi").strip()
+    direction_mode = data.get("direction_mode") or data.get("directionMode") or data.get("direction") or "both"
+    serial = str(data.get("serialNumber") or f"DS-K1T{int(datetime.datetime.utcnow().timestamp())}").strip()
+
     settings = _load_settings()
-    devices = settings.get("devices", list(DEFAULT_DEVICES))
-    
+    devices = settings.get("devices") or []
+
+    # Seriya raqami boshqa kompaniyaga biriktirilmaganligini qat'iy tekshirish
+    serial_low = serial.lower()
+    for existing in devices:
+        ex_ser = str(existing.get("serialNumber") or "").strip().lower()
+        ex_dom = str(existing.get("domain") or "orient-tech").strip().lower()
+        if serial_low and ex_ser == serial_low and ex_dom != domain:
+            return jsonify({
+                "success": False,
+                "error": "Bu terminal seriya raqami boshqa kompaniyaga biriktirilgan! Boshqa terminal kiriting."
+            }), 409
+
     new_dev = {
-        "id": f"dev-{int(datetime.datetime.utcnow().timestamp())}",
+        "id": f"dev-{int(time.time() * 1000)}",
         "domain": domain,
         "name": name,
         "model": model,
-        "serialNumber": data.get("serialNumber") or f"DS-K1T{int(datetime.datetime.utcnow().timestamp())}",
+        "serialNumber": serial,
         "ipAddress": ip,
-        "macAddress": data.get("macAddress") or "04:03:12:16:88:AA",
+        "macAddress": data.get("macAddress") or "",
         "location": location,
         "direction_mode": direction_mode,
+        "connectionType": data.get("connectionType") or ("lan" if ip and not ip.startswith("ISUP") else "isup"),
         "protocol": data.get("protocol") or "ISUP 5.0 (Ehome)",
-        "firmwareVersion": data.get("firmwareVersion") or "V3.2.0 build 240410",
+        "firmwareVersion": data.get("firmwareVersion") or "V4.10.0",
         "isOnline": False,
+        "status": "offline",
         "lastHeartbeat": None
     }
     devices.append(new_dev)
     settings["devices"] = devices
     _save_settings(settings)
-    return jsonify({"success": True, "device": new_dev, "message": "Face ID qurilmasi muvaffaqiyatli qo'shildi"})
+    return jsonify({
+        "success": True,
+        "device": new_dev,
+        "webhookUrl": f"/api/events/webhook?domain={domain}",
+        "message": "Face ID qurilmasi kompaniyangizga muvaffaqiyatli biriktirildi"
+    })
 
 @device_bp.route("/api/devices/<dev_id>", methods=["PUT", "POST"])
 @require_admin
 def update_device(dev_id):
-    """Qurilmani sozlash (Rejim: Kirish, Chiqish yoki Universal)"""
+    """Faqat joriy kompaniya terminalini tahrirlash"""
+    domain = _get_current_domain()
     data = request.get_json(silent=True) or dict(request.form)
     settings = _load_settings()
-    devices = settings.get("devices", list(DEFAULT_DEVICES))
-    
+    devices = settings.get("devices") or []
+
+    new_serial = str(data.get("serialNumber") or "").strip()
+    if new_serial:
+        for existing in devices:
+            if (
+                existing.get("id") != dev_id
+                and str(existing.get("serialNumber") or "").strip().lower() == new_serial.lower()
+                and str(existing.get("domain") or "orient-tech").strip().lower() != domain
+            ):
+                return jsonify({
+                    "success": False,
+                    "error": "Bu terminal seriya raqami boshqa kompaniyaga biriktirilgan!"
+                }), 409
+
     found = None
     for d in devices:
-        if d.get("id") == dev_id:
+        if d.get("id") == dev_id and str(d.get("domain") or "orient-tech").strip().lower() == domain:
             found = d
-            for key in ["name", "model", "ipAddress", "location", "direction_mode", "serialNumber", "protocol"]:
+            for key in ["name", "model", "ipAddress", "location", "direction_mode", "serialNumber", "protocol", "connectionType"]:
                 if key in data and data[key] is not None:
                     d[key] = data[key]
             if "directionMode" in data:
                 d["direction_mode"] = data["directionMode"]
+            if "direction" in data and data["direction"] is not None:
+                d["direction_mode"] = data["direction"]
             break
-            
+
     if not found:
-        return jsonify({"success": False, "error": "Qurilma topilmadi"}), 404
-        
+        return jsonify({"success": False, "error": "Qurilma sizning kompaniyangizda topilmadi"}), 404
+
     settings["devices"] = devices
     _save_settings(settings)
     return jsonify({"success": True, "device": found, "message": "Qurilma sozlamalari yangilandi"})
@@ -376,19 +446,20 @@ def update_device(dev_id):
 @device_bp.route("/api/devices/<dev_id>/delete", methods=["DELETE", "POST"])
 @require_admin
 def delete_device(dev_id):
-    """Qurilmani o'chirish"""
+    """Faqat joriy kompaniyaga tegishli qurilmani o'chirish"""
     domain = _get_current_domain()
     settings = _load_settings()
-    devices = settings.get("devices", list(DEFAULT_DEVICES))
-    
-    # 1. Shu kompaniyaga tegishli qurilmani o'chirish
+    devices = settings.get("devices") or []
+
     before_count = len(devices)
-    devices = [d for d in devices if not (d.get("id") == dev_id and d.get("domain", "orient-tech") == domain)]
-    
-    # 2. Agar domain bo'yicha topilmasa, id orqali o'chirish
+    devices = [
+        d for d in devices
+        if not (d.get("id") == dev_id and str(d.get("domain") or "orient-tech").strip().lower() == domain)
+    ]
+
     if len(devices) == before_count:
-        devices = [d for d in devices if d.get("id") != dev_id]
-        
+        return jsonify({"success": False, "error": "Qurilma sizning kompaniyangizda topilmadi"}), 404
+
     settings["devices"] = devices
     _save_settings(settings)
     return jsonify({"success": True, "message": "Qurilma o'chirildi"})
@@ -396,52 +467,82 @@ def delete_device(dev_id):
 @device_bp.route("/api/devices/<dev_id>/open_door", methods=["POST"])
 @require_auth
 def open_device_door(dev_id):
-    """Tanlangan Face ID terminal eshigini ochish (ISUP va ISAPI)"""
+    """Faqat joriy kompaniya terminalining eshigini ochish (ISUP va LAN ISAPI)"""
     from flask import current_app
+    domain = _get_current_domain()
+    settings = _load_settings()
+    dev = _find_company_device(dev_id, domain, settings)
+    if not dev:
+        return jsonify({"success": False, "error": "Qurilma sizning kompaniyangizda topilmadi"}), 404
+
+    allowed_ids = _get_company_device_identifiers(domain, settings)
     isup_server = getattr(current_app, "isup_server", None)
     if isup_server:
-        isup_res = isup_server.open_door(dev_id)
+        isup_res = isup_server.open_door(dev.get("serialNumber") or dev_id, allowed_device_ids=allowed_ids)
         if isup_res.get("success"):
-            return jsonify({"success": True, "message": f"{dev_id} terminal eshigi ISUP orqali ochildi", "isup": True})
-    
-    res = hik.open_door()
-    return jsonify({"success": True, "message": f"{dev_id} terminal eshigi ochildi", "raw": res})
+            return jsonify({"success": True, "message": f"{dev.get('name', dev_id)} eshigi ISUP orqali ochildi", "isup": True})
+
+    lan_client = _get_lan_hik_client(domain, dev_id=dev_id, settings=settings)
+    if lan_client:
+        res = lan_client.open_door()
+        return jsonify({"success": bool(res.get("success")), "message": f"{dev.get('name', dev_id)} eshigi ochildi", "raw": res})
+
+    return jsonify({"success": False, "error": "Terminal faol emas (ISUP yoki LAN ulanmagan)"}), 400
 
 
 @device_bp.route("/api/device/reboot", methods=["POST"])
 @require_admin
 def reboot_device():
-    """Terminalni masofadan qayta yuklash (ISUP Bridge va ISAPI)"""
+    """Faqat joriy kompaniya terminalini masofadan qayta yuklash"""
     from flask import current_app
+    domain = _get_current_domain()
     data = request.get_json(silent=True) or {}
     dev_id = data.get("terminalId")
+    settings = _load_settings()
+
+    if dev_id and not _find_company_device(dev_id, domain, settings):
+        return jsonify({"success": False, "error": "Qurilma sizning kompaniyangizda topilmadi"}), 404
+
+    allowed_ids = _get_company_device_identifiers(domain, settings)
+    if not allowed_ids:
+        return jsonify({"success": False, "error": "Kompaniyaga biriktirilgan terminal yo'q"}), 404
+
     isup_server = getattr(current_app, "isup_server", None)
     if isup_server:
-        res = isup_server.reboot_device(dev_id)
+        res = isup_server.reboot_device(dev_id, allowed_device_ids=allowed_ids)
         if res.get("success"):
             return jsonify({"success": True, "message": res.get("message", "Terminal qayta yuklanmoqda")})
-    return jsonify({"success": True, "message": "Qayta yuklash so'rovi navbatga qo'yildi"})
+    return jsonify({"success": False, "error": "Faol ISUP Bridge terminal topilmadi"}), 400
 
 
 @device_bp.route("/api/sync/all", methods=["POST"])
 @require_admin
 def sync_all_users_to_terminals():
-    """Joriy kompaniyadagi barcha xodimlarni ISUP Bridge orqali faol terminallarga yuklash"""
+    """Joriy kompaniyadagi xodimlarni FAQAT shu kompaniyaning terminallariga yuklash"""
     from flask import current_app
     domain = _get_current_domain()
+    settings = _load_settings()
+    allowed_ids = _get_company_device_identifiers(domain, settings)
+    if not allowed_ids:
+        return jsonify({
+            "success": False,
+            "error": f"'{domain}' kompaniyasiga hali Face ID terminal biriktirilmagan. Avval terminal qo'shing."
+        }), 400
+
     users = User.query.filter_by(domain=domain, is_active=True).all()
     isup_server = getattr(current_app, "isup_server", None)
+    lan_client = _get_lan_hik_client(domain, settings=settings)
     pushed = 0
     failed = 0
     for u in users:
         img_disk = u.face_image.lstrip("/") if u.face_image else None
         ok = False
         if isup_server:
-            res = isup_server.push_user_and_face(u.employee_no, u.name, img_disk)
+            res = isup_server.push_user_and_face(u.employee_no, u.name, img_disk, allowed_device_ids=allowed_ids)
             ok = bool(res.get("success"))
-        if not ok and img_disk and os.path.exists(img_disk):
+        if not ok and lan_client and img_disk and os.path.exists(img_disk):
             try:
-                hik_res = hik.upload_face(u.employee_no, img_disk)
+                hik_res = lan_client.upload_face(u.employee_no, img_disk)
                 ok = bool(hik_res.get("success"))
             except Exception:
                 ok = False
@@ -454,12 +555,12 @@ def sync_all_users_to_terminals():
         "total": len(users),
         "pushed": pushed,
         "failed": failed,
-        "message": f"{len(users)} ta xodimdan {pushed} tasi terminallarga sinxronlandi"
+        "message": f"{len(users)} ta xodimdan {pushed} tasi kompaniya terminallariga sinxronlandi"
     })
 
 @device_bp.route("/api/isup/status", methods=["GET"])
 def isup_status():
-    """ISUP 5.0 serverining to'liq holati va ulangan terminallar"""
+    """ISUP 5.0 serveri holati; ulangan terminallar faqat avtorizatsiyadan o'tgan kompaniya kesimida beriladi"""
     from flask import current_app
     isup_server = getattr(current_app, "isup_server", None)
     if not isup_server:
@@ -468,14 +569,31 @@ def isup_status():
             "running": False,
             "message": "ISUP 5.0 serveri initsializatsiya qilinmagan"
         })
-    
-    online_devices = isup_server.get_online_devices()
+
+    payload = get_authenticated_payload()
+    if not payload or not payload.get("domain"):
+        # Autentifikatsiyasiz so'rovda begona qurilmalar seriya raqami va IP larini oshkor qilmaslik
+        return jsonify({
+            "success": True,
+            "running": isup_server.running,
+            "cms_port": isup_server.cms_port,
+            "alarm_port": isup_server.alarm_port,
+            "online_count": 0,
+            "devices": []
+        })
+
+    domain = str(payload["domain"]).strip().lower()
+    settings = _load_settings()
+    allowed_ids = _get_company_device_identifiers(domain, settings)
+    online_devices = isup_server.get_online_devices(domain=domain, allowed_device_ids=allowed_ids)
+
     return jsonify({
         "success": True,
         "running": isup_server.running,
         "cms_port": isup_server.cms_port,
         "alarm_port": isup_server.alarm_port,
         "isup_key": isup_server.key,
+        "domain": domain,
         "online_count": len(online_devices),
         "devices": [
             {
@@ -496,17 +614,29 @@ def isup_status():
 @device_bp.route("/api/devices/<dev_id>/ping", methods=["POST", "GET"])
 @require_auth
 def ping_device(dev_id):
-    """Tanlangan Face ID terminalni tekshirish"""
+    """Faqat joriy kompaniya terminalini tekshirish"""
+    from flask import current_app
     domain = _get_current_domain()
     settings = _load_settings()
-    devices = settings.get("devices", list(DEFAULT_DEVICES))
-    found = next((d for d in devices if d.get("id") == dev_id and d.get("domain", "orient-tech") == domain), None)
-    if dev_id == "dev-1":
-        last_log = AccessLog.query.filter(AccessLog.domain == domain).order_by(AccessLog.id.desc()).first()
-        if last_log and last_log.event_time:
-            diff = abs((now_tashkent_naive() - last_log.event_time).total_seconds())
-            return jsonify({"success": True, "isOnline": diff < 90, "diff": diff})
-    return jsonify({"success": True, "isOnline": found.get("isOnline", False) if found else False})
+    found = _find_company_device(dev_id, domain, settings)
+    if not found:
+        return jsonify({"success": False, "error": "Qurilma sizning kompaniyangizda topilmadi"}), 404
+
+    isup_server = getattr(current_app, "isup_server", None)
+    if isup_server:
+        allowed_ids = _get_company_device_identifiers(domain, settings)
+        online = isup_server.get_online_devices(domain=domain, allowed_device_ids=allowed_ids)
+        for o in online:
+            if o.get("id") in (found.get("id"), found.get("serialNumber")) or o.get("serialNumber") in (found.get("id"), found.get("serialNumber")):
+                return jsonify({"success": True, "isOnline": True, "protocol": "ISUP 5.0"})
+
+    lan_client = _get_lan_hik_client(domain, dev_id=dev_id, settings=settings)
+    if lan_client:
+        res = lan_client.ping()
+        if res.get("success"):
+            return jsonify({"success": True, "isOnline": True, "protocol": "LAN ISAPI"})
+
+    return jsonify({"success": True, "isOnline": bool(found.get("isOnline", False))})
 
 
 # FOYDALANUVCHILAR
@@ -578,21 +708,26 @@ def add_user():
             pass
         face_image_path = f"static/uploads/faces/{filename}"
 
-        # Hikvision qurilmasiga yuzni yuklashga urinish (ISUP Bridge -> ISAPI fallback)
+        # Faqat shu kompaniyaning o'z terminallariga yuzni yuklash (ISUP Bridge -> shu kompaniya LAN terminali)
         from flask import current_app
         isup_server = getattr(current_app, "isup_server", None)
+        allowed_ids = _get_company_device_identifiers(domain)
         pushed_via_isup = False
-        if isup_server:
+        if isup_server and allowed_ids:
             try:
-                isup_res = isup_server.push_user_and_face(employee_no, name, save_path)
+                isup_res = isup_server.push_user_and_face(
+                    employee_no, name, save_path, allowed_device_ids=allowed_ids
+                )
                 pushed_via_isup = bool(isup_res.get("success"))
             except Exception as e:
                 print("ISUP bridge upload warning:", e)
         if not pushed_via_isup:
-            try:
-                hik.upload_face(employee_no, save_path)
-            except Exception as e:
-                print("Hikvision upload warning:", e)
+            lan_client = _get_lan_hik_client(domain)
+            if lan_client:
+                try:
+                    lan_client.upload_face(employee_no, save_path)
+                except Exception as e:
+                    print("Hikvision upload warning:", e)
 
     user = existing_user
     if user:
@@ -757,39 +892,52 @@ def get_logs():
 @device_bp.route("/api/logs/device", methods=["GET"])
 @require_admin
 def get_device_logs():
-    """Qurilmadan to'g'ridan-to'g'ri loglar olish"""
+    """Faqat joriy kompaniya LAN terminalidan loglar olish"""
+    domain = _get_current_domain()
+    lan_client = _get_lan_hik_client(domain)
+    if not lan_client:
+        return jsonify({"success": False, "error": "Ushbu kompaniyada to'g'ridan-to'g'ri LAN terminal sozlanmagan"}), 400
     start = request.args.get("start", "2024-01-01T00:00:00+05:00")
     end   = request.args.get("end",   "2037-12-31T23:59:59+05:00")
-    result = hik.get_access_logs(start, end)
+    result = lan_client.get_access_logs(start, end)
     return jsonify(result)
 
 # ─────────────────────────────────────────
-# ESHIK BOSHQARUVI
+# ESHIK BOSHQARUVI (FAQAT SHU KOMPANIYA TERMINALI)
 # ─────────────────────────────────────────
 @device_bp.route("/api/door/open", methods=["POST"])
 @require_auth
 def open_door():
-    result = hik.open_door()
-    return jsonify(result)
+    domain = _get_current_domain()
+    lan_client = _get_lan_hik_client(domain)
+    if not lan_client:
+        return jsonify({"success": False, "error": "Kompaniyaga LAN terminal biriktirilmagan"}), 400
+    return jsonify(lan_client.open_door())
 
 @device_bp.route("/api/door/close", methods=["POST"])
 @require_auth
 def close_door():
-    result = hik.close_door()
-    return jsonify(result)
+    domain = _get_current_domain()
+    lan_client = _get_lan_hik_client(domain)
+    if not lan_client:
+        return jsonify({"success": False, "error": "Kompaniyaga LAN terminal biriktirilmagan"}), 400
+    return jsonify(lan_client.close_door())
 
 @device_bp.route("/api/door/lock", methods=["POST"])
 @require_auth
 def lock_door():
-    result = hik.lock_door()
-    return jsonify(result)
+    domain = _get_current_domain()
+    lan_client = _get_lan_hik_client(domain)
+    if not lan_client:
+        return jsonify({"success": False, "error": "Kompaniyaga LAN terminal biriktirilmagan"}), 400
+    return jsonify(lan_client.lock_door())
 
 # ─────────────────────────────────────────
-# QURILMA WEBHOOK — Real-time hodisalar
+# QURILMA WEBHOOK — Real-time hodisalar (Qat'iy multi-tenant izolyatsiya)
 # ─────────────────────────────────────────
 @device_bp.route("/api/events/webhook", methods=["POST"])
 def receive_event():
-    """Hikvision qurilmasi voqealarni shu manzilga push qiladi."""
+    """Hikvision qurilmasi voqealarni faqat egasi tasdiqlangan kompaniya bazasiga push qiladi."""
     from app import socketio
 
     raw = ""
@@ -841,49 +989,93 @@ def receive_event():
     is_heartbeat = (not raw or raw == "{}" or (employee_no == "unknown" and name == "Noma'lum"))
     log_type = "heartbeat" if is_heartbeat else event_type
 
-    dev_serial = acs.get("serialNo") or acs.get("deviceSerial") or event_data.get("serialNo") or ""
-    log_domain = "orient-tech"
+    dev_serial = (
+        acs.get("serialNo")
+        or acs.get("deviceSerial")
+        or event_data.get("serialNo")
+        or event_data.get("deviceSerial")
+        or request.args.get("serial")
+        or ""
+    ).strip()
+    query_domain = (
+        request.args.get("domain")
+        or request.headers.get("X-Company-Domain")
+        or (event_data.get("domain") if isinstance(event_data, dict) else None)
+        or ""
+    ).strip().lower()
+
     settings = _load_settings()
+    device_domain = None
     if dev_serial:
+        ser_low = dev_serial.lower()
         for d in settings.get("devices", []):
-            if d.get("serialNumber") == dev_serial:
-                log_domain = d.get("domain", "orient-tech")
+            d_ser = str(d.get("serialNumber") or "").strip().lower()
+            d_id = str(d.get("id") or "").strip().lower()
+            if ser_low in (d_ser, d_id):
+                device_domain = str(d.get("domain") or "orient-tech").strip().lower()
                 break
-    if log_domain == "orient-tech" and employee_no not in ["unknown", "heartbeat"]:
-        matched = User.query.filter_by(employee_no=employee_no).first()
-        if matched and matched.domain:
-            log_domain = matched.domain
+
+    if device_domain and query_domain and device_domain != query_domain:
+        return jsonify({
+            "success": False,
+            "error": "Terminal boshqa kompaniyaga tegishli, so'rov rad etildi"
+        }), 403
+
+    resolved_domain = device_domain or query_domain
+    if not resolved_domain:
+        return jsonify({
+            "success": False,
+            "error": "Ro'yxatdan o'tmagan terminal yoki kompaniya domeni ko'rsatilmagan"
+        }), 403
+
+    # Agar query_domain berilgan bo'lsa, kompaniya mavjudligini tekshirish
+    if not device_domain and resolved_domain != "orient-tech" and not _find_company_record(resolved_domain):
+        return jsonify({"success": False, "error": "Noma'lum kompaniya domeni"}), 403
+
+    if employee_no not in ["unknown", "heartbeat"]:
+        matched = User.query.filter_by(employee_no=str(employee_no), domain=resolved_domain).first()
+        if matched and matched.name:
+            name = matched.name
 
     log = AccessLog(
-        employee_no = "heartbeat" if is_heartbeat else employee_no,
+        employee_no = "heartbeat" if is_heartbeat else str(employee_no),
         name        = "Qurilma aloqada" if is_heartbeat else name,
         event_type  = log_type,
         event_time  = now_tashkent_naive(),
         raw_data    = raw if isinstance(raw, str) else str(raw),
-        domain      = log_domain
+        domain      = resolved_domain
     )
     db.session.add(log)
     db.session.commit()
 
     if not is_heartbeat:
-        # Haqiqiy o'tish bo'lsa real-time dashboardga yuborish
-        socketio.emit("new_event", log.to_dict())
-        socketio.emit("new_access_log", log.to_dict())
+        # Faqat tegishli kompaniya WebSocket xonasiga uzatish
+        room_name = f"company:{resolved_domain}"
+        socketio.emit("new_event", log.to_dict(), to=room_name)
+        socketio.emit("new_access_log", log.to_dict(), to=room_name)
         try:
-            _send_telegram_event_alert(log)
+            _send_telegram_event_alert(log, domain=resolved_domain)
         except Exception as tg_err:
             print("Telegram notify error:", tg_err)
 
-    return jsonify({"statusCode": 1, "statusString": "OK"}), 200
+    return jsonify({"statusCode": 1, "statusString": "OK", "domain": resolved_domain}), 200
 
 # ─────────────────────────────────────────
 # SOZLAMALAR VA ADMIN PROFILI (SERVER XOTIRASI)
 # ─────────────────────────────────────────
 
-def _send_telegram_event_alert(log):
+def _send_telegram_event_alert(log, domain=None):
     try:
         settings = _load_settings()
-        telegram_cfg = settings.get("telegram_bot", {})
+        target_domain = (domain or getattr(log, "domain", None) or "orient-tech").strip().lower()
+        company_tg_map = settings.get("company_telegram", {}) if isinstance(settings.get("company_telegram"), dict) else {}
+        if target_domain in company_tg_map:
+            telegram_cfg = company_tg_map[target_domain]
+        elif target_domain == "orient-tech":
+            telegram_cfg = settings.get("telegram_bot", {})
+        else:
+            return
+
         if not telegram_cfg.get("enabled", True):
             return
         token = telegram_cfg.get("bot_token")
@@ -891,7 +1083,7 @@ def _send_telegram_event_alert(log):
             return
 
         admin_ids = list(telegram_cfg.get("admin_chat_ids", []))
-        if os.path.exists(BOT_DATA_FILE):
+        if target_domain == "orient-tech" and os.path.exists(BOT_DATA_FILE):
             try:
                 with open(BOT_DATA_FILE, "r", encoding="utf-8") as bf:
                     bdata = json.load(bf)
@@ -1023,39 +1215,36 @@ def upload_avatar():
 @device_bp.route("/api/settings/all", methods=["GET"])
 @require_auth
 def get_all_settings():
-    """Sozlamalarni xavfsiz (maxfiy token/parollarsiz) olish"""
+    """Faqat joriy kompaniya sozlamalarini xavfsiz (maxfiy token/parollarsiz) olish"""
+    domain = _get_current_domain()
     settings = _load_settings()
     safe = {}
     for k, v in settings.items():
-        if k == "telegram_bot" and isinstance(v, dict):
+        if k in ("companies", "system_users", "admin_profile", "company_telegram"):
+            continue
+        if k == "devices" and isinstance(v, list):
+            safe["devices"] = [
+                {dk: dv for dk, dv in d.items() if dk != "password"}
+                for d in v
+                if str(d.get("domain") or "orient-tech").strip().lower() == domain
+            ]
+        elif k == "telegram_bot" and isinstance(v, dict):
+            if domain != "orient-tech":
+                continue
             tb = dict(v)
             if tb.get("bot_token"):
                 tok = str(tb["bot_token"])
                 tb["bot_token"] = f"{tok[:8]}...{tok[-4:]}" if len(tok) > 12 else "***"
                 tb["has_token"] = True
             safe[k] = tb
-        elif k in ("companies", "system_users") and isinstance(v, list):
-            cleaned_list = []
-            for item in v:
-                if isinstance(item, dict):
-                    c = dict(item)
-                    c.pop("password", None)
-                    c.pop("password_hash", None)
-                    cleaned_list.append(c)
-            safe[k] = cleaned_list
-        elif k == "admin_profile" and isinstance(v, dict):
-            ap = dict(v)
-            ap.pop("password", None)
-            ap.pop("password_hash", None)
-            safe[k] = ap
         else:
             safe[k] = v
-    return jsonify({"success": True, "settings": safe})
+    return jsonify({"success": True, "settings": safe, "domain": domain})
 
 @device_bp.route("/api/settings/<key>", methods=["POST"])
 @require_admin
 def save_setting_key(key):
-    if key in ("companies", "system_users", "admin_profile"):
+    if key in ("companies", "system_users", "admin_profile", "devices", "company_telegram"):
         return jsonify({"success": False, "error": "Bu kalitni to'g'ridan-to'g'ri yozish mumkin emas"}), 403
     data = request.get_json(silent=True) or {}
     if not data and request.form:
@@ -1781,11 +1970,19 @@ def get_attendance_summary():
 @device_bp.route("/api/telegram/status", methods=["GET"])
 @require_auth
 def telegram_status():
-    """Telegram bot holati va bog'langan foydalanuvchilar soni"""
+    """Telegram bot holati va bog'langan foydalanuvchilar soni (kompaniya bo'yicha)"""
+    domain = _get_current_domain()
     settings = _load_settings()
-    tg_cfg = settings.get("telegram_bot", {})
+    comp_tg = settings.get("company_telegram", {}) if isinstance(settings.get("company_telegram"), dict) else {}
+    if domain in comp_tg:
+        tg_cfg = comp_tg[domain]
+    elif domain == "orient-tech":
+        tg_cfg = settings.get("telegram_bot", {})
+    else:
+        tg_cfg = {}
+
     bdata = {}
-    if os.path.exists(BOT_DATA_FILE):
+    if domain == "orient-tech" and os.path.exists(BOT_DATA_FILE):
         try:
             with open(BOT_DATA_FILE, "r", encoding="utf-8") as f:
                 bdata = json.load(f)
@@ -1798,35 +1995,40 @@ def telegram_status():
 
     return jsonify({
         "success": True,
-        "enabled": tg_cfg.get("enabled", True),
-        "bot_username": "@ecosHR_bot",
+        "enabled": tg_cfg.get("enabled", False if domain != "orient-tech" else True),
+        "bot_username": tg_cfg.get("bot_username") or ("@ecosHR_bot" if domain == "orient-tech" else ""),
         "has_token": bool(tg_cfg.get("bot_token")),
         "connected_users_count": len(users),
-        "admins_count": len(admins),
+        "admins_count": len(admins) or len(tg_cfg.get("admin_chat_ids", [])),
         "pending_leaves_count": len([l for l in leaves if l.get("status") == "pending"])
     })
 
 @device_bp.route("/api/telegram/broadcast", methods=["POST"])
 @require_admin
 def telegram_broadcast():
-    """Web yoki Mobildan barcha Telegram xodimlariga e'lon tarqatish"""
+    """Web yoki Mobildan faqat joriy kompaniya Telegram xodimlariga e'lon tarqatish"""
+    domain = _get_current_domain()
     data = request.get_json(silent=True) or dict(request.form)
     text = data.get("message") or data.get("text")
     if not text:
         return jsonify({"success": False, "error": "Xabar matni kiritilmadi"}), 400
 
     settings = _load_settings()
-    token = settings.get("telegram_bot", {}).get("bot_token")
+    comp_tg = settings.get("company_telegram", {}) if isinstance(settings.get("company_telegram"), dict) else {}
+    tg_cfg = comp_tg.get(domain) if domain in comp_tg else (settings.get("telegram_bot", {}) if domain == "orient-tech" else {})
+    token = tg_cfg.get("bot_token")
     if not token:
-        return jsonify({"success": False, "error": "Bot tokeni sozlanmagan"}), 400
+        return jsonify({"success": False, "error": "Kompaniyangiz uchun Telegram bot tokeni sozlanmagan"}), 400
 
     users = {}
-    if os.path.exists(BOT_DATA_FILE):
+    if domain == "orient-tech" and os.path.exists(BOT_DATA_FILE):
         try:
             with open(BOT_DATA_FILE, "r", encoding="utf-8") as f:
                 users = json.load(f).get("users", {})
         except Exception:
             pass
+    for cid in tg_cfg.get("user_chat_ids", []):
+        users[str(cid)] = True
 
     sent_count = 0
     import requests as req
@@ -1852,10 +2054,12 @@ def telegram_broadcast():
 @device_bp.route("/api/telegram/test", methods=["POST"])
 @require_admin
 def telegram_test():
-    """Telegram bot tokeni va admin chat ulanishini haqiqiy tekshirish"""
+    """Joriy kompaniya Telegram bot tokeni va admin chat ulanishini haqiqiy tekshirish"""
+    domain = _get_current_domain()
     data = request.get_json(silent=True) or {}
     settings = _load_settings()
-    tg_cfg = settings.get("telegram_bot", {})
+    comp_tg = settings.get("company_telegram", {}) if isinstance(settings.get("company_telegram"), dict) else {}
+    tg_cfg = comp_tg.get(domain) if domain in comp_tg else (settings.get("telegram_bot", {}) if domain == "orient-tech" else {})
     token = (data.get("botToken") or tg_cfg.get("bot_token") or "").strip()
     chat_id = str(data.get("adminChatId") or "").strip()
 
@@ -1863,7 +2067,7 @@ def telegram_test():
         token = tg_cfg.get("bot_token", "")
 
     if not token:
-        return jsonify({"success": False, "error": "Telegram bot tokeni sozlanmagan!"}), 400
+        return jsonify({"success": False, "error": "Kompaniyangiz uchun Telegram bot tokeni sozlanmagan!"}), 400
 
     import requests as req
     try:
@@ -1875,7 +2079,9 @@ def telegram_test():
         target_chats = []
         if chat_id:
             target_chats.append(chat_id)
-        elif os.path.exists(BOT_DATA_FILE):
+        elif tg_cfg.get("admin_chat_ids"):
+            target_chats = list(tg_cfg.get("admin_chat_ids", []))
+        elif domain == "orient-tech" and os.path.exists(BOT_DATA_FILE):
             with open(BOT_DATA_FILE, "r", encoding="utf-8") as f:
                 target_chats = list(json.load(f).get("admins", []))
 

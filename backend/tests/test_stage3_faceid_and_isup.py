@@ -58,6 +58,11 @@ class Stage3FaceIdAndIsupTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/sync/all").status_code, 401)
         self.assertEqual(self.client.post("/api/device/reboot").status_code, 401)
 
+        self.client.post("/api/devices", headers=self.headers, json={
+            "name": "Orient Bosh Terminal",
+            "serialNumber": "TERM-01",
+            "connectionType": "isup"
+        })
         self.client.post("/api/users", headers=self.headers, json={
             "employee_no": "321",
             "name": "Test Biometric User"
@@ -67,16 +72,22 @@ class Stage3FaceIdAndIsupTests(unittest.TestCase):
         self.assertEqual(sync_res.get_json()["total"], 1)
 
         reb_res = self.client.post("/api/device/reboot", headers=self.headers, json={"terminalId": "TERM-01"})
-        self.assertEqual(reb_res.status_code, 200)
-        self.assertTrue(reb_res.get_json()["success"])
+        self.assertEqual(reb_res.status_code, 400)
+        self.assertIn("terminal", reb_res.get_json()["error"].lower())
 
     def test_02_events_webhook_persists_access_log(self):
+        self.client.post("/api/devices", headers=self.headers, json={
+            "name": "Orient Webhook Terminal",
+            "serialNumber": "ORI-SN-555",
+            "connectionType": "isup"
+        })
         self.client.post("/api/users", headers=self.headers, json={
             "employee_no": "555",
             "name": "Jasur Terminal Test"
         })
         ev_res = self.client.post("/api/events/webhook", json={
             "AccessControllerEvent": {
+                "serialNo": "ORI-SN-555",
                 "employeeNoString": "555",
                 "name": "Jasur Terminal Test",
                 "eventType": "Face ID",

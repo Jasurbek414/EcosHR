@@ -89,7 +89,7 @@ export const FaceIdApi = {
    */
   async getIsupStatus() {
     try {
-      const res = await fetch(`${API_BASE}/api/isup/status`);
+      const res = await apiFetch('/api/isup/status', { method: 'GET' });
       if (res.ok) {
         return await res.json();
       }
@@ -142,6 +142,7 @@ export const FaceIdApi = {
         ipAddress: term.ip || term.ipAddress,
         serialNumber: term.serialNumber,
         location: term.location,
+        connectionType: term.connectionType || 'isup',
         direction_mode: (term.direction || 'both').toLowerCase(),
         protocol: term.connectionType === 'isup' ? 'ISUP 5.0 (Ehome)' : 'ISAPI (LAN)'
       })
@@ -158,6 +159,7 @@ export const FaceIdApi = {
         ipAddress: term.ip || term.ipAddress,
         serialNumber: term.serialNumber,
         location: term.location,
+        connectionType: term.connectionType || 'isup',
         direction_mode: (term.direction || 'both').toLowerCase(),
         protocol: term.connectionType === 'isup' ? 'ISUP 5.0 (Ehome)' : 'ISAPI (LAN)'
       })

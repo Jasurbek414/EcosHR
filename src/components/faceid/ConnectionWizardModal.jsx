@@ -17,10 +17,13 @@ import {
   Radio,
   Cpu
 } from 'lucide-react';
+import { AuthService } from '../../services/auth';
 
 export default function ConnectionWizardModal({ isOpen, onClose }) {
   const [activeStep, setActiveStep] = useState(2); // Odatiy bo'lib ISUP 5.0 qadamida ochiladi
   const [copiedKey, setCopiedKey] = useState(null);
+  const companyDomain = AuthService.getDomain() || 'orient-tech';
+  const companyWebhookPath = `/api/events/webhook?domain=${companyDomain}`;
 
   if (!isOpen) return null;
 
@@ -266,9 +269,14 @@ export default function ConnectionWizardModal({ isOpen, onClose }) {
               {/* Status va Eslatma */}
               <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 flex items-start gap-3">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                <div className="text-xs text-emerald-950 dark:text-emerald-200 leading-relaxed">
-                  <p className="font-bold text-emerald-900 dark:text-emerald-300 mb-0.5">Ulanishni tasdiqlash:</p>
-                  Barcha parametrlarni kiritgach, pastdagi <strong>"Save" (Сохранить)</strong> tugmasini bosing. 5-10 soniyada <strong>Register Status</strong> qatori <span className="font-bold text-emerald-600 dark:text-emerald-400 underline">"Online"</span> holatiga o'tadi.
+                <div className="text-xs text-emerald-950 dark:text-emerald-200 leading-relaxed space-y-1">
+                  <p className="font-bold text-emerald-900 dark:text-emerald-300">Kompaniyaga qat'iy biriktirish (Izolyatsiya):</p>
+                  <p>
+                    1) Terminalga parametrlarni kiritib <strong>"Save"</strong> bosing (Register Status → <span className="font-bold text-emerald-600 dark:text-emerald-400 underline">"Online"</span>).
+                  </p>
+                  <p>
+                    2) Shundan so'ng <strong>Terminallar → Yangi terminal</strong> tugmasi orqali terminalning aniq <strong>Serial Number (Device ID)</strong> raqamini kompaniyangizga (<code className="font-mono font-bold">{companyDomain}</code>) qo'shib qo'ying. Ro'yxatdan o'tmagan yoki boshqa kompaniya terminallari ma'lumotlari bu kabinetga kirmaydi!
+                  </p>
                 </div>
               </div>
             </div>
@@ -292,10 +300,10 @@ export default function ConnectionWizardModal({ isOpen, onClose }) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
-                  { label: "Host Name / IP", value: "ecoshr.uz", key: "hname" },
+                  { label: "Host Name / IP", value: "api.ecoshr.uz", key: "hname" },
                   { label: "Port", value: "443", key: "hport" },
                   { label: "Protocol", value: "HTTPS", key: "hproto" },
-                  { label: "URL (Path)", value: "/api/events/webhook", key: "hurl" },
+                  { label: "URL (Path)", value: companyWebhookPath, key: "hurl" },
                   { label: "Data Format", value: "JSON yoki XML", key: "hformat" },
                   { label: "Enable (Yoqish)", value: "Checked (✓)", key: "henable" }
                 ].map(param => (
