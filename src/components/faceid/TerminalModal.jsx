@@ -26,7 +26,7 @@ export default function TerminalModal({ isOpen, onClose, onSave, terminal = null
     username: 'admin',
     password: '',
     isupKey: 'Ecos2026',
-    isupPort: 7660
+    isupPort: 7670
   });
 
   const [testing, setTesting] = useState(false);
@@ -46,7 +46,7 @@ export default function TerminalModal({ isOpen, onClose, onSave, terminal = null
         username: terminal.username || 'admin',
         password: terminal.password || '',
         isupKey: terminal.isupKey || 'Ecos2026',
-        isupPort: terminal.isupPort || 7660
+        isupPort: terminal.isupPort || 7670
       });
     } else {
       setFormData({
@@ -61,7 +61,7 @@ export default function TerminalModal({ isOpen, onClose, onSave, terminal = null
         username: 'admin',
         password: '',
         isupKey: 'Ecos2026',
-        isupPort: 7660
+        isupPort: 7670
       });
     }
     setTestResult(null);

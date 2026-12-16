@@ -26,9 +26,14 @@ services:
       - SERVER_PORT=5000
       - DATABASE_URL=sqlite:////app/data/faceid.db
       - ISUP_KEY=Ecos2026
+      - ISUP_CMS_PORT=7670
+      - ISUP_ALARM_PORT=7671
+      - ALLOW_SHARED_ISUP_BRIDGE=false
     ports:
-      - "7660:7660"   # Hikvision ISUP 5.0 CMS Port (TCP)
-      - "7661:7661"   # Hikvision ISUP 5.0 Alarm Port (TCP)
+      - "7670:7670/tcp"   # EcosHR mustaqil Hikvision ISUP 5.0 CMS Port (TCP)
+      - "7670:7670/udp"   # EcosHR mustaqil Hikvision ISUP 5.0 CMS Port (UDP)
+      - "7671:7671/tcp"   # EcosHR mustaqil Hikvision ISUP 5.0 Alarm Port (TCP)
+      - "7671:7671/udp"   # EcosHR mustaqil Hikvision ISUP 5.0 Alarm Port (UDP)
     volumes:
       - ./backend/data:/app/data
       - ./backend/static/uploads:/app/static/uploads

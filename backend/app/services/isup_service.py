@@ -13,18 +13,18 @@ class ISUP5Server:
     Hikvision ISUP 5.0 (EHome 5.0) To'liq TCP Socket Server.
     
     Portlar:
-      - CMS Port: 7660 (Terminal ro'yxatdan o'tish, handshake va keep-alive/heartbeat)
-      - Alarm Port: 7661 (Face ID orqali o'tish hodisalari, access logs, suratlar)
+      - CMS Port: 7670 (EcosHR mustaqil port — ro'yxatdan o'tish, handshake va keep-alive/heartbeat)
+      - Alarm Port: 7671 (EcosHR mustaqil port — Face ID orqali o'tish hodisalari, access logs, suratlar)
       - Muqobil Port: 5180 (EcosHR mobil va terminal uchun standart port)
     """
 
     # ISUP 5.0 Muvaffaqiyatli ACK javob baytlari (Register OK / Heartbeat ACK)
     ISUP_ACK = bytes.fromhex("200401000001")
 
-    def __init__(self, key="Ecos2026", cms_port=7660, alarm_port=7661, socketio=None, app=None):
+    def __init__(self, key="Ecos2026", cms_port=None, alarm_port=None, socketio=None, app=None):
         self.key = key
-        self.cms_port = cms_port
-        self.alarm_port = alarm_port
+        self.cms_port = int(cms_port if cms_port is not None else os.getenv("ISUP_CMS_PORT", 7670))
+        self.alarm_port = int(alarm_port if alarm_port is not None else os.getenv("ISUP_ALARM_PORT", 7671))
         self.socketio = socketio
         self.app = app
         self.running = False
@@ -44,11 +44,15 @@ class ISUP5Server:
         """ISUP 5.0 serverini barcha belgilangan portlarda ishga tushirish"""
         self.running = True
         
-        # 1. CMS Listener (7660)
+        # 1. CMS TCP Listener (default 7670)
         t_cms = threading.Thread(target=self._run_server, args=(self.cms_port, "CMS"), daemon=True)
         t_cms.start()
-        
-        # 2. Alarm Listener (7661)
+
+        # 1b. CMS UDP Listener (ba'zi Hikvision ISUP firmware UDP orqali ulanadi)
+        t_cms_udp = threading.Thread(target=self._run_udp_cms_server, args=(self.cms_port,), daemon=True)
+        t_cms_udp.start()
+
+        # 2. Alarm TCP Listener (default 7671)
         t_alarm = threading.Thread(target=self._run_server, args=(self.alarm_port, "Alarm"), daemon=True)
         t_alarm.start()
         
@@ -81,6 +85,49 @@ class ISUP5Server:
             try:
                 conn, addr = sock.accept()
                 threading.Thread(target=self._handle_client, args=(conn, addr, service_name), daemon=True).start()
+            except Exception:
+                pass
+
+    def _run_udp_cms_server(self, port):
+        """Hikvision ISUP 5.0 UDP CMS paketlarini qabul qilish"""
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.settimeout(2.0)
+        try:
+            sock.bind(("0.0.0.0", port))
+            print(f"[*] ISUP 5.0 [CMS-UDP] port {port} da tinglash boshlandi...")
+        except Exception as e:
+            print(f"[!] ISUP 5.0 [CMS-UDP] port {port} ni ochishda xato: {e}")
+            return
+
+        while self.running:
+            try:
+                data, addr = sock.recvfrom(65536)
+                if not data:
+                    continue
+                sock.sendto(self.ISUP_ACK, addr)
+                raw_text = data.decode("utf-8", errors="ignore")
+                client_ip, client_port = addr[0], addr[1]
+                dev_info = self._extract_device_info(data, raw_text, client_ip)
+                device_id = dev_info.get("id") or f"TERM-{client_ip.replace('.', '')}"
+                owner_domain, _ = self._find_device_owner(device_id, dev_info.get("serial"))
+                self.connected_devices[device_id] = {
+                    "id": device_id,
+                    "ip": client_ip,
+                    "port": client_port,
+                    "name": dev_info.get("name", "Hikvision MinMoe Face ID"),
+                    "model": dev_info.get("model", "DS-K1T673DX"),
+                    "serialNumber": dev_info.get("serial", f"DS-{device_id}"),
+                    "status": "online",
+                    "last_seen": time.time(),
+                    "protocol": "ISUP 5.0 (UDP Online)",
+                    "domain": owner_domain,
+                }
+                if owner_domain:
+                    self._sync_device_with_settings(self.connected_devices[device_id])
+                    self._notify_device_status(device_id, "online", self.connected_devices[device_id], domain=owner_domain)
+            except socket.timeout:
+                continue
             except Exception:
                 pass
 
@@ -479,7 +526,7 @@ class ISUP5Server:
                                 "model": "Hikvision MinMoe (ISUP 5.0)",
                                 "serialNumber": serial,
                                 "ip": "ISUP-Bridge",
-                                "port": 7660,
+                                "port": self.cms_port,
                                 "protocol": "ISUP 5.0",
                                 "status": "online",
                                 "last_seen": now,

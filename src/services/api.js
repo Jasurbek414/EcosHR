@@ -114,7 +114,7 @@ export const FaceIdApi = {
             brand: dev.model?.toLowerCase().includes('zk') ? 'ZKTeco' : 'Hikvision',
             model: dev.model || "DS-K1T673DX",
             ip: dev.ipAddress || "192.168.23.51",
-            port: dev.port || 7660,
+            port: dev.port || 7670,
             connectionType: (dev.protocol || '').toLowerCase().includes('isup') ? 'isup' : 'lan',
             serialNumber: dev.serialNumber || "",
             direction: (dev.direction_mode || 'both').toUpperCase(),

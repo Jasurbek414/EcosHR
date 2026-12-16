@@ -66,7 +66,7 @@ export default function FaceIdView({ employees: propEmployees = [], onSelectEmpl
               brand: "Hikvision",
               model: idev.model || "Hikvision MinMoe (ISUP 5.0)",
               ip: idev.ip || "62.169.27.106",
-              port: idev.port || 7660,
+              port: idev.port || 7670,
               connectionType: "isup",
               serialNumber: idev.serialNumber || "",
               direction: "AUTO",

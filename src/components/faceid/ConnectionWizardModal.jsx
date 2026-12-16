@@ -220,7 +220,7 @@ export default function ConnectionWizardModal({ isOpen, onClose }) {
                   { label: "ISUP Version", value: "V5.0", hint: "versiya tanlovi", key: "ver" },
                   { label: "Server Address Type", value: "Domain Name", hint: "Domen orqali", key: "addrType" },
                   { label: "Server Address (Manzil)", value: "ecoshr.uz", hint: "asosiy server", key: "server", highlight: true },
-                  { label: "Server Port (CMS Port)", value: "7660", hint: "ro'yxatdan o'tish porti", key: "port", highlight: true },
+                  { label: "Server Port (CMS Port)", value: "7670", hint: "EcosHR mustaqil ISUP porti (Alarm: 7671)", key: "port", highlight: true },
                   { label: "ISUP Key (Maxfiy Kalit)", value: "Ecos2026", hint: "terminal paroli", key: "key", highlight: true },
                 ].map(param => (
                   <div 
