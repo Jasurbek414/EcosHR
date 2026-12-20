@@ -11,6 +11,7 @@ import SettingsView from './components/SettingsView';
 import EmployeeDetailModal from './components/EmployeeDetailModal';
 import AddEmployeeModal from './components/AddEmployeeModal';
 import GlobalSearchModal from './components/GlobalSearchModal';
+import LandingPage from './components/LandingPage';
 import LoginPage from './components/LoginPage';
 import SuperAdminLogin from './components/superadmin/SuperAdminLogin';
 import SuperAdminView from './components/superadmin/SuperAdminView';
@@ -66,18 +67,26 @@ function MainApp() {
     return path.startsWith('/spd') || hash.startsWith('#/spd') || hash === '#spd';
   });
 
+  const [showLogin, setShowLogin] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    return path === '/login' || hash === '#login';
+  });
+
   const [superUser, setSuperUser] = useState(() => {
     return SuperadminApi.getStoredSession();
   });
 
   const [companyStatus, setCompanyStatus] = useState(null);
 
-  // Sync /spd route across history events
+  // Sync /spd and #login routes across history events
   useEffect(() => {
     const handleLocationSync = () => {
       const path = window.location.pathname.toLowerCase();
       const hash = window.location.hash.toLowerCase();
       setIsSpdRoute(path.startsWith('/spd') || hash.startsWith('#/spd') || hash === '#spd');
+      setShowLogin(path === '/login' || hash === '#login');
     };
 
     window.addEventListener('popstate', handleLocationSync);
@@ -402,7 +411,30 @@ function MainApp() {
   }
 
   if (!currentUser) {
-    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+    if (showLogin) {
+      return (
+        <LoginPage
+          onLoginSuccess={handleLoginSuccess}
+          onBackToLanding={() => {
+            if (window.location.pathname.toLowerCase() === '/login') {
+              window.history.pushState(null, '', '/');
+            } else {
+              window.location.hash = '';
+            }
+            setShowLogin(false);
+          }}
+        />
+      );
+    }
+    return (
+      <LandingPage
+        onGoToLogin={() => {
+          window.location.hash = '#login';
+          setShowLogin(true);
+        }}
+        onTrialSuccess={handleLoginSuccess}
+      />
+    );
   }
 
   return (

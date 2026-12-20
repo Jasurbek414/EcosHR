@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
+  ArrowLeft,
   Sun,
   Moon,
   AlertCircle,
@@ -114,7 +115,7 @@ const LOGIN_COPY = {
   }
 };
 
-export default function LoginPage({ onLoginSuccess }) {
+export default function LoginPage({ onLoginSuccess, onBackToLanding }) {
   const { theme, toggleTheme } = useTheme();
 
   const [lang, setLang] = useState('uz');
@@ -177,7 +178,19 @@ export default function LoginPage({ onLoginSuccess }) {
 
       {/* Top Header */}
       <header className="relative z-20 w-full max-w-[1320px] mx-auto px-5 sm:px-8 pt-5 pb-3 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
+        <div
+          onClick={() => onBackToLanding?.()}
+          role={onBackToLanding ? 'button' : undefined}
+          tabIndex={onBackToLanding ? 0 : undefined}
+          onKeyDown={(e) => {
+            if (onBackToLanding && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              onBackToLanding();
+            }
+          }}
+          className={`flex items-center gap-3.5 ${onBackToLanding ? 'cursor-pointer group' : ''}`}
+          title={onBackToLanding ? 'Bosh sahifaga qaytish' : undefined}
+        >
           <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#6C47FF] to-[#4F46E5] flex items-center justify-center text-white shadow-lg shadow-indigo-600/25 shrink-0">
             <ShieldCheck className="w-6 h-6" />
           </div>
@@ -197,6 +210,16 @@ export default function LoginPage({ onLoginSuccess }) {
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
+          {onBackToLanding && (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-white/85 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700/70 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:text-indigo-600 dark:hover:text-indigo-400 shadow-sm backdrop-blur transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              {lang === 'ru' ? 'Главная' : lang === 'en' ? 'Home' : 'Bosh sahifa'}
+            </button>
+          )}
           <button
             onClick={toggleTheme}
             type="button"
