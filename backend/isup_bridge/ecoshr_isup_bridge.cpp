@@ -270,7 +270,6 @@ static bool ExecuteISAPI(LONG uid, const std::string &verb, const std::string &u
     std::lock_guard<std::mutex> execLock(g_isapiExecutionMutex);
     std::string fullUrl = verb + " " + url;
     std::vector<char> outBuf(256 * 1024, 0);
-    std::vector<char> statusBuf(4096, 0);
 
     NET_EHOME_PTXML_PARAM pt = {0};
     pt.pRequestUrl = (void *)fullUrl.c_str();
@@ -279,8 +278,7 @@ static bool ExecuteISAPI(LONG uid, const std::string &verb, const std::string &u
     pt.dwInSize = inBody.length();
     pt.pOutBuffer = outBuf.data();
     pt.dwOutSize = outBuf.size() - 1;
-    pt.pStatusBuffer = statusBuf.data();
-    pt.dwStatusSize = statusBuf.size() - 1;
+    pt.dwRecvTimeOut = 5000;
 
     BOOL ok = NET_ECMS_ISAPIPassThrough(uid, &pt);
     if (!ok) {
