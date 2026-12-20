@@ -223,9 +223,27 @@ export default function LoginPage({ onLoginSuccess }) {
 
       {/* Main Split Workspace */}
       <main className="relative z-10 w-full max-w-[1320px] mx-auto px-5 sm:px-8 py-6 lg:py-8 flex-1 flex items-center">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        {/* Desktop Full-Bleed Seamless Hero Illustration */}
+        <div
+          aria-hidden="true"
+          className="hidden lg:block pointer-events-none select-none absolute left-[24%] xl:left-[26%] bottom-2 xl:bottom-4 w-[620px] xl:w-[740px] 2xl:w-[800px] z-0"
+          style={{
+            WebkitMaskImage:
+              'radial-gradient(ellipse 74% 70% at 50% 52%, rgba(0,0,0,1) 42%, rgba(0,0,0,0.6) 68%, transparent 94%)',
+            maskImage:
+              'radial-gradient(ellipse 74% 70% at 50% 52%, rgba(0,0,0,1) 42%, rgba(0,0,0,0.6) 68%, transparent 94%)'
+          }}
+        >
+          <img
+            src="/login-hero.png"
+            alt=""
+            className="w-full h-auto object-contain mix-blend-multiply dark:mix-blend-normal dark:opacity-55"
+          />
+        </div>
+
+        <div className="relative z-10 w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           {/* Left Hero Showcase */}
-          <section className="lg:col-span-7 flex flex-col justify-center">
+          <section className="lg:col-span-6 flex flex-col justify-center">
             <div className="inline-flex items-center gap-2.5 mb-4">
               <span className="w-6 h-[2.5px] rounded-full bg-[#6C47FF]" />
               <span className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-indigo-300">
@@ -239,59 +257,59 @@ export default function LoginPage({ onLoginSuccess }) {
               {t.heroTitle2}
             </h1>
 
-            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 mt-4 max-w-lg leading-relaxed">
+            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 mt-4 max-w-md leading-relaxed">
               {t.heroDesc}
             </p>
 
-            {/* Feature cards + 3D Mockup composition */}
-            <div className="mt-7 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
-              <div className="md:col-span-5 space-y-3 relative z-10">
-                {[
-                  { icon: Users, title: t.feat1Title, desc: t.feat1Desc },
-                  { icon: CalendarDays, title: t.feat2Title, desc: t.feat2Desc },
-                  { icon: BarChart3, title: t.feat3Title, desc: t.feat3Desc }
-                ].map((item, idx) => {
-                  const IconComp = item.icon;
-                  return (
-                    <div
-                      key={idx}
-                      className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/85 dark:bg-white/[0.04] border border-white dark:border-white/[0.08] shadow-sm shadow-indigo-900/[0.04] backdrop-blur-md"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-[#F0ECFF] dark:bg-indigo-500/15 text-[#6C47FF] dark:text-indigo-300 flex items-center justify-center shrink-0">
-                        <IconComp className="w-5 h-5" />
+            {/* Feature cards */}
+            <div className="mt-7 max-w-[330px] space-y-3 relative z-10">
+              {[
+                { icon: Users, title: t.feat1Title, desc: t.feat1Desc },
+                { icon: CalendarDays, title: t.feat2Title, desc: t.feat2Desc },
+                { icon: BarChart3, title: t.feat3Title, desc: t.feat3Desc }
+              ].map((item, idx) => {
+                const IconComp = item.icon;
+                return (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/90 dark:bg-white/[0.05] border border-white dark:border-white/[0.08] shadow-sm shadow-indigo-900/[0.04] backdrop-blur-md"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-[#F0ECFF] dark:bg-indigo-500/15 text-[#6C47FF] dark:text-indigo-300 flex items-center justify-center shrink-0">
+                      <IconComp className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white truncate">
+                        {item.title}
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white truncate">
-                          {item.title}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                          {item.desc}
-                        </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                        {item.desc}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })}
+            </div>
 
-              {/* High-resolution 3D Laptop + Smartphone Illustration */}
-              <div className="md:col-span-7 relative flex items-center justify-center">
-                <div className="relative w-full max-w-[460px] rounded-3xl overflow-hidden">
-                  <img
-                    src="/login-hero.png"
-                    alt="ecosHR Dashboard & Mobile App"
-                    className="w-full h-auto object-contain select-none rounded-3xl dark:opacity-95"
-                    style={{
-                      WebkitMaskImage: 'radial-gradient(ellipse 92% 90% at 50% 50%, #000 72%, transparent 100%)',
-                      maskImage: 'radial-gradient(ellipse 92% 90% at 50% 50%, #000 72%, transparent 100%)'
-                    }}
-                  />
-                </div>
-              </div>
+            {/* Mobile/Tablet Hero Illustration */}
+            <div
+              className="lg:hidden mt-6 max-w-md mx-auto"
+              style={{
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 80% 78% at 50% 50%, rgba(0,0,0,1) 50%, transparent 96%)',
+                maskImage:
+                  'radial-gradient(ellipse 80% 78% at 50% 50%, rgba(0,0,0,1) 50%, transparent 96%)'
+              }}
+            >
+              <img
+                src="/login-hero.png"
+                alt="ecosHR Dashboard & Mobile App"
+                className="w-full h-auto object-contain select-none mix-blend-multiply dark:mix-blend-normal dark:opacity-80"
+              />
             </div>
           </section>
 
           {/* Right Login Card */}
-          <section className="lg:col-span-5 flex justify-center lg:justify-end">
+          <section className="lg:col-span-6 flex justify-center lg:justify-end">
             <div className="w-full max-w-[430px] bg-white/95 dark:bg-[#111624]/95 border border-slate-200/80 dark:border-white/[0.09] rounded-3xl p-6 sm:p-8 shadow-[0_24px_60px_-15px_rgba(79,70,229,0.16)] dark:shadow-black/60 backdrop-blur-xl relative overflow-hidden">
               {/* Top gradient bar */}
               <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#6C47FF] via-[#6366F1] to-[#22D3EE]" />
