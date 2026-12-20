@@ -222,47 +222,41 @@ export default function LoginPage({ onLoginSuccess }) {
       </header>
 
       {/* Main Split Workspace */}
-      <main className="relative z-10 w-full max-w-[1320px] mx-auto px-5 sm:px-8 py-6 lg:py-8 flex-1 flex items-center">
-        {/* Desktop Full-Bleed Seamless Hero Illustration */}
+      <main className="relative z-10 w-full max-w-[1320px] mx-auto px-5 sm:px-8 py-4 lg:py-6 flex-1 flex items-center">
+        {/* Desktop Seamless Hero Illustration anchored cleanly between Feature Cards and Login Card */}
         <div
           aria-hidden="true"
-          className="hidden lg:block pointer-events-none select-none absolute left-[24%] xl:left-[26%] bottom-2 xl:bottom-4 w-[620px] xl:w-[740px] 2xl:w-[800px] z-0"
-          style={{
-            WebkitMaskImage:
-              'radial-gradient(ellipse 74% 70% at 50% 52%, rgba(0,0,0,1) 42%, rgba(0,0,0,0.6) 68%, transparent 94%)',
-            maskImage:
-              'radial-gradient(ellipse 74% 70% at 50% 52%, rgba(0,0,0,1) 42%, rgba(0,0,0,0.6) 68%, transparent 94%)'
-          }}
+          className="hidden lg:flex items-end justify-center pointer-events-none select-none absolute lg:left-[270px] lg:right-[415px] xl:left-[300px] xl:right-[445px] bottom-2 xl:bottom-4 z-10"
         >
           <img
             src="/login-hero.png"
             alt=""
-            className="w-full h-auto object-contain mix-blend-multiply dark:mix-blend-normal dark:opacity-55"
+            className="w-full max-w-[580px] xl:max-w-[630px] h-auto object-contain mix-blend-multiply dark:mix-blend-normal dark:opacity-85"
           />
         </div>
 
-        <div className="relative z-10 w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        <div className="relative z-20 w-full flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
           {/* Left Hero Showcase */}
-          <section className="lg:col-span-6 flex flex-col justify-center">
-            <div className="inline-flex items-center gap-2.5 mb-4">
+          <section className="w-full lg:max-w-[540px] flex flex-col justify-center">
+            <div className="inline-flex items-center gap-2.5 mb-3.5">
               <span className="w-6 h-[2.5px] rounded-full bg-[#6C47FF]" />
               <span className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-indigo-300">
                 {t.eyebrow}
               </span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl xl:text-[46px] font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] max-w-xl">
+            <h1 className="text-3xl sm:text-4xl xl:text-[44px] font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] max-w-lg">
               {t.heroTitle1}
               <br />
               {t.heroTitle2}
             </h1>
 
-            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 mt-4 max-w-md leading-relaxed">
+            <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-400 mt-3.5 max-w-[390px] leading-relaxed">
               {t.heroDesc}
             </p>
 
             {/* Feature cards */}
-            <div className="mt-7 max-w-[330px] space-y-3 relative z-10">
+            <div className="mt-6 max-w-[295px] xl:max-w-[315px] space-y-2.5 relative z-20">
               {[
                 { icon: Users, title: t.feat1Title, desc: t.feat1Desc },
                 { icon: CalendarDays, title: t.feat2Title, desc: t.feat2Desc },
@@ -272,10 +266,10 @@ export default function LoginPage({ onLoginSuccess }) {
                 return (
                   <div
                     key={idx}
-                    className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/90 dark:bg-white/[0.05] border border-white dark:border-white/[0.08] shadow-sm shadow-indigo-900/[0.04] backdrop-blur-md"
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-white/92 dark:bg-white/[0.06] border border-white dark:border-white/[0.08] shadow-sm shadow-indigo-900/[0.05] backdrop-blur-md"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-[#F0ECFF] dark:bg-indigo-500/15 text-[#6C47FF] dark:text-indigo-300 flex items-center justify-center shrink-0">
-                      <IconComp className="w-5 h-5" />
+                    <div className="w-9 h-9 rounded-xl bg-[#F0ECFF] dark:bg-indigo-500/15 text-[#6C47FF] dark:text-indigo-300 flex items-center justify-center shrink-0">
+                      <IconComp className="w-[18px] h-[18px]" />
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white truncate">
@@ -291,26 +285,18 @@ export default function LoginPage({ onLoginSuccess }) {
             </div>
 
             {/* Mobile/Tablet Hero Illustration */}
-            <div
-              className="lg:hidden mt-6 max-w-md mx-auto"
-              style={{
-                WebkitMaskImage:
-                  'radial-gradient(ellipse 80% 78% at 50% 50%, rgba(0,0,0,1) 50%, transparent 96%)',
-                maskImage:
-                  'radial-gradient(ellipse 80% 78% at 50% 50%, rgba(0,0,0,1) 50%, transparent 96%)'
-              }}
-            >
+            <div className="lg:hidden mt-6 max-w-md mx-auto">
               <img
                 src="/login-hero.png"
                 alt="ecosHR Dashboard & Mobile App"
-                className="w-full h-auto object-contain select-none mix-blend-multiply dark:mix-blend-normal dark:opacity-80"
+                className="w-full h-auto object-contain select-none mix-blend-multiply dark:mix-blend-normal dark:opacity-85"
               />
             </div>
           </section>
 
           {/* Right Login Card */}
-          <section className="lg:col-span-6 flex justify-center lg:justify-end">
-            <div className="w-full max-w-[430px] bg-white/95 dark:bg-[#111624]/95 border border-slate-200/80 dark:border-white/[0.09] rounded-3xl p-6 sm:p-8 shadow-[0_24px_60px_-15px_rgba(79,70,229,0.16)] dark:shadow-black/60 backdrop-blur-xl relative overflow-hidden">
+          <section className="w-full lg:w-[400px] xl:w-[420px] shrink-0 flex justify-center lg:justify-end relative z-20">
+            <div className="w-full max-w-[420px] bg-white/95 dark:bg-[#111624]/95 border border-slate-200/80 dark:border-white/[0.09] rounded-3xl p-6 sm:p-8 shadow-[0_24px_60px_-15px_rgba(79,70,229,0.16)] dark:shadow-black/60 backdrop-blur-xl relative overflow-hidden">
               {/* Top gradient bar */}
               <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#6C47FF] via-[#6366F1] to-[#22D3EE]" />
 
