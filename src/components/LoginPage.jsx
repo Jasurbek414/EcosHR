@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { AuthService } from '../services/auth';
+import loginHeroImg from '../assets/login-hero.png';
 
 const LOGIN_COPY = {
   uz: {
@@ -229,7 +230,7 @@ export default function LoginPage({ onLoginSuccess }) {
           className="hidden lg:flex items-end justify-center pointer-events-none select-none absolute lg:left-[270px] lg:right-[415px] xl:left-[300px] xl:right-[445px] bottom-2 xl:bottom-4 z-10"
         >
           <img
-            src="/login-hero.png"
+            src={loginHeroImg}
             alt=""
             className="w-full max-w-[580px] xl:max-w-[630px] h-auto object-contain mix-blend-multiply dark:mix-blend-normal dark:opacity-85"
           />
@@ -287,7 +288,7 @@ export default function LoginPage({ onLoginSuccess }) {
             {/* Mobile/Tablet Hero Illustration */}
             <div className="lg:hidden mt-6 max-w-md mx-auto">
               <img
-                src="/login-hero.png"
+                src={loginHeroImg}
                 alt="ecosHR Dashboard & Mobile App"
                 className="w-full h-auto object-contain select-none mix-blend-multiply dark:mix-blend-normal dark:opacity-85"
               />
