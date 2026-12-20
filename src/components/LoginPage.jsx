@@ -1,46 +1,145 @@
 import React, { useState } from 'react';
-import { 
-  Building2, 
-  User, 
-  Lock, 
-  Eye, 
-  EyeOff, 
-  ArrowRight, 
-  Sun, 
-  Moon, 
+import {
+  Building2,
+  User,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  Sun,
+  Moon,
   AlertCircle,
   CheckCircle2,
-  Globe,
-  ShieldCheck
+  ShieldCheck,
+  Users,
+  CalendarDays,
+  BarChart3,
+  ChevronDown,
+  Download
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { AuthService } from '../services/auth';
 
+const LOGIN_COPY = {
+  uz: {
+    brandSub: "Xodimlar, jarayonlar va samaradorlik — bitta tizimda",
+    eyebrow: "HR boshqaruv platformasi",
+    heroTitle1: "Kadrlar, ish va",
+    heroTitle2: "jarayonlar nazorati",
+    heroDesc: "Xodimlar, davomat, ta'til, KPI va hisobotlarni bitta zamonaviy tizimda boshqaring.",
+    feat1Title: "Xodimlar boshqaruvi",
+    feat1Desc: "Kadrlar ma'lumotlari, lavozim va bo'limlar",
+    feat2Title: "Davomat va ta'til",
+    feat2Desc: "Ish vaqti, kirish-chiqish, ta'til so'rovlar",
+    feat3Title: "Hisobot va tahlil",
+    feat3Desc: "Samaradorlik, KPI va statistikalar",
+    cardTitle: "Tizimga kirish",
+    cardSubtitle: "Korporativ HR platformasiga xush kelibsiz",
+    domainLabel: "Kompaniya identifikatori",
+    userLabel: "Foydalanuvchi nomi",
+    passLabel: "Parol",
+    remember: "Meni eslab qolish",
+    forgot: "Parolni unutdingizmi?",
+    submit: "Tizimga kirish",
+    checking: "Tekshirilmoqda...",
+    ssoDivider: "Yoki SSO orqali kirish",
+    ssoBtn: "Microsoft (SSO)",
+    ssoInfo: "Microsoft SSO korporativ administrator tomonidan ulanmagan — kompaniya logini bilan kiring.",
+    forgotInfo: "Parolni tiklash uchun kompaniyangiz HR administratoriga murojaat qiling.",
+    successMsg: "Muvaffaqiyatli! Boshqaruv paneli yuklanmoqda...",
+    footerCopy: "© 2026 ecosHR. Barcha huquqlar himoyalangan.",
+    sslBadge: "SSL himoya",
+    version: "Ver. 1.0.0"
+  },
+  ru: {
+    brandSub: "Сотрудники, процессы и эффективность — в одной системе",
+    eyebrow: "Платформа управления HR",
+    heroTitle1: "Контроль кадров,",
+    heroTitle2: "работы и процессов",
+    heroDesc: "Управляйте сотрудниками, посещаемостью, отпусками, KPI и отчётами в одной современной системе.",
+    feat1Title: "Управление персоналом",
+    feat1Desc: "Данные сотрудников, должности и отделы",
+    feat2Title: "Посещаемость и отпуска",
+    feat2Desc: "Рабочее время, проходы, заявки на отпуск",
+    feat3Title: "Отчёты и аналитика",
+    feat3Desc: "Эффективность, KPI и статистика",
+    cardTitle: "Вход в систему",
+    cardSubtitle: "Добро пожаловать в корпоративную HR-платформу",
+    domainLabel: "Идентификатор компании",
+    userLabel: "Имя пользователя",
+    passLabel: "Пароль",
+    remember: "Запомнить меня",
+    forgot: "Забыли пароль?",
+    submit: "Войти в систему",
+    checking: "Проверка...",
+    ssoDivider: "Или войти через SSO",
+    ssoBtn: "Microsoft (SSO)",
+    ssoInfo: "Microsoft SSO не настроен администратором компании — используйте логин и пароль.",
+    forgotInfo: "Для сброса пароля обратитесь к HR-администратору вашей компании.",
+    successMsg: "Успешно! Загрузка панели управления...",
+    footerCopy: "© 2026 ecosHR. Все права защищены.",
+    sslBadge: "SSL защита",
+    version: "Ver. 1.0.0"
+  },
+  en: {
+    brandSub: "People, workflows, and performance — in one system",
+    eyebrow: "HR Management Platform",
+    heroTitle1: "Workforce, operations",
+    heroTitle2: "and process control",
+    heroDesc: "Manage employees, attendance, leave requests, KPIs, and analytics in one modern workspace.",
+    feat1Title: "People Directory",
+    feat1Desc: "Employee records, roles, and departments",
+    feat2Title: "Attendance & Leave",
+    feat2Desc: "Working hours, access logs, leave requests",
+    feat3Title: "Reports & Analytics",
+    feat3Desc: "Performance metrics, KPIs, and insights",
+    cardTitle: "Sign in",
+    cardSubtitle: "Welcome to the corporate HR platform",
+    domainLabel: "Company ID",
+    userLabel: "Username",
+    passLabel: "Password",
+    remember: "Remember me",
+    forgot: "Forgot password?",
+    submit: "Sign in",
+    checking: "Verifying...",
+    ssoDivider: "Or sign in with SSO",
+    ssoBtn: "Microsoft (SSO)",
+    ssoInfo: "Microsoft SSO is not enabled by your company administrator yet — sign in with your credentials.",
+    forgotInfo: "Please contact your company HR administrator to reset your password.",
+    successMsg: "Success! Loading your dashboard...",
+    footerCopy: "© 2026 ecosHR. All rights reserved.",
+    sslBadge: "SSL Secured",
+    version: "Ver. 1.0.0"
+  }
+};
+
 export default function LoginPage({ onLoginSuccess }) {
   const { theme, toggleTheme } = useTheme();
 
-  // Boshlang'ich qiymatlar: admin va admin123
+  const [lang, setLang] = useState('uz');
   const [domain, setDomain] = useState(() => {
     return localStorage.getItem('ecoshr_auth_domain') || 'orient-tech';
   });
   const [username, setUsername] = useState(() => {
     return localStorage.getItem('ecoshr_auth_user') || 'admin';
   });
-  const [password, setPassword] = useState('admin123');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+
+  const t = LOGIN_COPY[lang] || LOGIN_COPY.uz;
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setErrorMessage('');
-
+    setInfoMessage('');
     setIsLoading(true);
 
     try {
-      // Haqiqiy tekshiruv bilan xavfsiz login
       const result = await AuthService.login({
         domain,
         username,
@@ -55,13 +154,12 @@ export default function LoginPage({ onLoginSuccess }) {
       }
 
       setIsSuccess(true);
-
       setTimeout(() => {
         setIsLoading(false);
         if (onLoginSuccess) {
           onLoginSuccess(result.session);
         }
-      }, 350);
+      }, 300);
     } catch {
       setIsLoading(false);
       setErrorMessage("Tizimga ulanishda kutilmagan xatolik yuz berdi. Qayta urinib ko'ring.");
@@ -69,201 +167,318 @@ export default function LoginPage({ onLoginSuccess }) {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-between bg-slate-50 dark:bg-[#0A0D14] text-slate-800 dark:text-slate-100 relative overflow-hidden transition-colors duration-200">
-      
-      {/* Jonlantirilgan zamonaviy orqa fon elementlari */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[850px] h-[450px] bg-gradient-to-b from-indigo-500/15 via-violet-500/10 to-transparent dark:from-indigo-600/20 dark:via-purple-600/10 dark:to-transparent rounded-full blur-3xl pointer-events-none animate-pulse duration-1000"></div>
-      <div className="absolute -top-24 -right-24 w-96 h-96 bg-cyan-500/10 dark:bg-cyan-600/10 rounded-full blur-3xl pointer-events-none"></div>
-      <div className="absolute bottom-0 -left-20 w-[450px] h-[300px] bg-indigo-500/10 dark:bg-indigo-600/10 rounded-full blur-3xl pointer-events-none"></div>
+    <div className="min-h-screen w-full flex flex-col justify-between bg-[#F4F5FB] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 relative overflow-x-hidden transition-colors duration-200">
+      {/* Atmospheric soft radial gradients */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -top-32 left-1/3 w-[700px] h-[500px] rounded-full bg-indigo-400/15 dark:bg-indigo-600/15 blur-[120px]" />
+        <div className="absolute bottom-0 right-1/4 w-[520px] h-[420px] rounded-full bg-violet-400/15 dark:bg-violet-700/15 blur-[110px]" />
+      </div>
 
-      {/* Yuqori Header */}
-      <header className="relative z-10 w-full max-w-5xl mx-auto px-6 py-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white font-bold shadow-md shadow-indigo-600/25">
-            <ShieldCheck className="w-5 h-5 text-white" />
+      {/* Top Header */}
+      <header className="relative z-20 w-full max-w-[1320px] mx-auto px-5 sm:px-8 pt-5 pb-3 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#6C47FF] to-[#4F46E5] flex items-center justify-center text-white shadow-lg shadow-indigo-600/25 shrink-0">
+            <ShieldCheck className="w-6 h-6" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                ecos<span className="text-indigo-600 dark:text-indigo-400">HR</span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-xl sm:text-[22px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-none">
+                ecosHR
               </span>
-              <span className="text-[10px] font-semibold tracking-wide uppercase px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-500/20">
-                Enterprise Cloud
+              <span className="text-[10px] font-bold tracking-wider uppercase px-2.5 py-1 rounded-full bg-white/90 dark:bg-indigo-500/15 text-slate-600 dark:text-indigo-300 border border-slate-200/80 dark:border-indigo-500/25 shadow-2xs">
+                ENTERPRISE CLOUD
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium">Orient Technologies HRMS</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
+              {t.brandSub}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-            <span>Server onlayn</span>
-          </div>
-
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             onClick={toggleTheme}
             type="button"
             aria-label="Mavzuni o'zgartirish"
-            className="p-2.5 rounded-xl border border-slate-200/90 dark:border-white/[0.08] text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white bg-white/80 dark:bg-white/[0.04] backdrop-blur-sm transition-all hover:border-slate-300 dark:hover:border-white/[0.15] cursor-pointer shadow-xs"
+            className="w-10 h-10 rounded-xl bg-white/90 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-white flex items-center justify-center shadow-2xs transition-all cursor-pointer"
           >
-            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-500" />}
           </button>
+
+          <div className="relative">
+            <select
+              value={lang}
+              onChange={(e) => setLang(e.target.value)}
+              aria-label="Tilni tanlash"
+              className="appearance-none h-10 pl-3.5 pr-8 rounded-xl bg-white/90 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/[0.1] text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-2xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+            >
+              <option value="uz">O'zbek</option>
+              <option value="ru">Русский</option>
+              <option value="en">English</option>
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
         </div>
       </header>
 
-      {/* Asosiy kirish kartasi */}
-      <main className="relative z-10 w-full max-w-md mx-auto px-5 py-6 flex-1 flex flex-col justify-center">
-        <div className="bg-white/95 dark:bg-[#101522]/95 border border-slate-200/90 dark:border-white/[0.09] rounded-2xl p-7 sm:p-9 shadow-2xl shadow-indigo-500/5 dark:shadow-black/60 backdrop-blur-xl relative overflow-hidden">
-          
-          {/* Yuqori nafis rangli chiziq */}
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-500"></div>
+      {/* Main Split Workspace */}
+      <main className="relative z-10 w-full max-w-[1320px] mx-auto px-5 sm:px-8 py-6 lg:py-8 flex-1 flex items-center">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* Left Hero Showcase */}
+          <section className="lg:col-span-7 flex flex-col justify-center">
+            <div className="inline-flex items-center gap-2.5 mb-4">
+              <span className="w-6 h-[2.5px] rounded-full bg-[#6C47FF]" />
+              <span className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-indigo-300">
+                {t.eyebrow}
+              </span>
+            </div>
 
-          <div className="mb-6">
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Tizimga kirish
+            <h1 className="text-3xl sm:text-4xl xl:text-[46px] font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] max-w-xl">
+              {t.heroTitle1}
+              <br />
+              {t.heroTitle2}
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5">
-              Kompaniyangiz boshqaruv paneliga xavfsiz ulanish
+
+            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 mt-4 max-w-lg leading-relaxed">
+              {t.heroDesc}
             </p>
-          </div>
 
-          {errorMessage && (
-            <div className="mb-5 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span className="font-medium">{errorMessage}</span>
-            </div>
-          )}
+            {/* Feature cards + 3D Mockup composition */}
+            <div className="mt-7 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+              <div className="md:col-span-5 space-y-3 relative z-10">
+                {[
+                  { icon: Users, title: t.feat1Title, desc: t.feat1Desc },
+                  { icon: CalendarDays, title: t.feat2Title, desc: t.feat2Desc },
+                  { icon: BarChart3, title: t.feat3Title, desc: t.feat3Desc }
+                ].map((item, idx) => {
+                  const IconComp = item.icon;
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-white/85 dark:bg-white/[0.04] border border-white dark:border-white/[0.08] shadow-sm shadow-indigo-900/[0.04] backdrop-blur-md"
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-[#F0ECFF] dark:bg-indigo-500/15 text-[#6C47FF] dark:text-indigo-300 flex items-center justify-center shrink-0">
+                        <IconComp className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white truncate">
+                          {item.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                          {item.desc}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
 
-          {isSuccess && (
-            <div className="mb-5 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40 text-emerald-700 dark:text-emerald-400 text-xs flex items-center gap-2 font-medium">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Muvaffaqiyatli! Boshqaruv paneli yuklanmoqda...</span>
-            </div>
-          )}
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            
-            {/* Domen */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Kompaniya domeni
-              </label>
-              <div className="relative flex items-center">
-                <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-                <input
-                  type="text"
-                  required
-                  placeholder="orient-tech"
-                  value={domain}
-                  onChange={(e) => setDomain(e.target.value)}
-                  className="w-full pl-10 pr-24 py-2.5 rounded-xl border border-slate-300 dark:border-white/[0.1] bg-white dark:bg-white/[0.03] text-slate-900 dark:text-white text-sm outline-none focus:border-indigo-600 focus:ring-3 focus:ring-indigo-500/15 transition-all font-medium"
-                />
-                <span className="absolute right-3.5 text-xs text-slate-400 select-none pointer-events-none font-semibold">
-                  .ecos.uz
-                </span>
+              {/* High-resolution 3D Laptop + Smartphone Illustration */}
+              <div className="md:col-span-7 relative flex items-center justify-center">
+                <div className="relative w-full max-w-[460px] rounded-3xl overflow-hidden">
+                  <img
+                    src="/login-hero.png"
+                    alt="ecosHR Dashboard & Mobile App"
+                    className="w-full h-auto object-contain select-none rounded-3xl dark:opacity-95"
+                    style={{
+                      WebkitMaskImage: 'radial-gradient(ellipse 92% 90% at 50% 50%, #000 72%, transparent 100%)',
+                      maskImage: 'radial-gradient(ellipse 92% 90% at 50% 50%, #000 72%, transparent 100%)'
+                    }}
+                  />
+                </div>
               </div>
             </div>
+          </section>
 
-            {/* Login */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Login yoki email
-              </label>
-              <div className="relative flex items-center">
-                <User className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-                <input
-                  type="text"
-                  required
-                  placeholder="admin_malika"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-white/[0.1] bg-white dark:bg-white/[0.03] text-slate-900 dark:text-white text-sm outline-none focus:border-indigo-600 focus:ring-3 focus:ring-indigo-500/15 transition-all font-medium"
-                />
+          {/* Right Login Card */}
+          <section className="lg:col-span-5 flex justify-center lg:justify-end">
+            <div className="w-full max-w-[430px] bg-white/95 dark:bg-[#111624]/95 border border-slate-200/80 dark:border-white/[0.09] rounded-3xl p-6 sm:p-8 shadow-[0_24px_60px_-15px_rgba(79,70,229,0.16)] dark:shadow-black/60 backdrop-blur-xl relative overflow-hidden">
+              {/* Top gradient bar */}
+              <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#6C47FF] via-[#6366F1] to-[#22D3EE]" />
+
+              <div className="mb-6">
+                <h2 className="text-2xl font-extrabold text-slate-950 dark:text-white tracking-tight">
+                  {t.cardTitle}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  {t.cardSubtitle}
+                </p>
               </div>
-            </div>
 
-            {/* Parol */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Parol
-              </label>
-              <div className="relative flex items-center">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  required
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-11 py-2.5 rounded-xl border border-slate-300 dark:border-white/[0.1] bg-white dark:bg-white/[0.03] text-slate-900 dark:text-white text-sm outline-none focus:border-indigo-600 focus:ring-3 focus:ring-indigo-500/15 transition-all font-medium"
-                />
+              {errorMessage && (
+                <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span className="font-medium">{errorMessage}</span>
+                </div>
+              )}
+
+              {infoMessage && (
+                <div className="mb-4 p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-xs font-medium">
+                  {infoMessage}
+                </div>
+              )}
+
+              {isSuccess && (
+                <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40 text-emerald-700 dark:text-emerald-400 text-xs flex items-center gap-2 font-medium">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{t.successMsg}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleLogin} className="space-y-4">
+                {/* Company Domain */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    {t.domainLabel}
+                  </label>
+                  <div className="relative flex items-center">
+                    <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      placeholder="orient-tech"
+                      value={domain}
+                      onChange={(e) => setDomain(e.target.value)}
+                      className="w-full h-11 pl-10 pr-24 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-[#FAFAFC] dark:bg-white/[0.03] text-slate-900 dark:text-white text-sm outline-none focus:bg-white dark:focus:bg-white/[0.05] focus:border-[#6C47FF] focus:ring-3 focus:ring-indigo-500/15 transition-all font-medium"
+                    />
+                    <span className="absolute right-3.5 text-xs text-slate-400 select-none pointer-events-none font-medium">
+                      .ecoshr.uz
+                    </span>
+                  </div>
+                </div>
+
+                {/* Username */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    {t.userLabel}
+                  </label>
+                  <div className="relative flex items-center">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      placeholder="admin"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-[#FAFAFC] dark:bg-white/[0.03] text-slate-900 dark:text-white text-sm outline-none focus:bg-white dark:focus:bg-white/[0.05] focus:border-[#6C47FF] focus:ring-3 focus:ring-indigo-500/15 transition-all font-medium"
+                    />
+                  </div>
+                </div>
+
+                {/* Password */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    {t.passLabel}
+                  </label>
+                  <div className="relative flex items-center">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      placeholder="••••••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full h-11 pl-10 pr-11 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-[#FAFAFC] dark:bg-white/[0.03] text-slate-900 dark:text-white text-sm outline-none focus:bg-white dark:focus:bg-white/[0.05] focus:border-[#6C47FF] focus:ring-3 focus:ring-indigo-500/15 transition-all font-medium"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                      aria-label={showPassword ? "Parolni berkitish" : "Parolni ko'rsatish"}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Remember & Forgot */}
+                <div className="flex items-center justify-between pt-0.5">
+                  <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 accent-[#6C47FF] cursor-pointer"
+                    />
+                    <span className="font-medium">{t.remember}</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => setInfoMessage(t.forgotInfo)}
+                    className="text-xs text-[#6C47FF] dark:text-indigo-400 hover:underline cursor-pointer font-semibold"
+                  >
+                    {t.forgot}
+                  </button>
+                </div>
+
+                {/* Submit */}
                 <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                  aria-label={showPassword ? "Parolni berkitish" : "Parolni ko'rsatish"}
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full h-11 mt-1 rounded-xl bg-gradient-to-r from-[#6C47FF] to-[#5636EE] hover:from-[#5E3BF0] hover:to-[#4A2CD9] active:scale-[0.99] text-white font-bold text-sm transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 shadow-lg shadow-indigo-600/25"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {isLoading ? (
+                    <div className="flex items-center gap-2">
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <span>{t.checking}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <span>{t.submit}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
+              </form>
+
+              {/* SSO Divider */}
+              <div className="my-5 flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200/80 dark:bg-white/[0.08]" />
+                <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                  {t.ssoDivider}
+                </span>
+                <div className="h-px flex-1 bg-slate-200/80 dark:bg-white/[0.08]" />
               </div>
-            </div>
 
-            {/* Eslab qolish & Parolni unutdingizmi */}
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                />
-                <span>Meni eslab qolish</span>
-              </label>
-
+              {/* Microsoft SSO Button */}
               <button
                 type="button"
-                onClick={() => alert("Parolni tiklash uchun tizim administratoriga murojaat qiling.")}
-                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline transition-all cursor-pointer font-medium"
+                onClick={() => setInfoMessage(t.ssoInfo)}
+                className="w-full h-11 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-white/[0.03] hover:bg-slate-50 dark:hover:bg-white/[0.06] text-slate-800 dark:text-slate-200 font-semibold text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-2.5"
               >
-                Parolni unutdingizmi?
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 21 21" aria-hidden="true">
+                  <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+                  <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+                  <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+                  <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+                </svg>
+                <span>{t.ssoBtn}</span>
               </button>
             </div>
-
-            {/* Kirish tugmasi */}
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full mt-3 py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 active:from-indigo-700 active:to-violet-700 text-white font-semibold text-sm transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 shadow-lg shadow-indigo-600/25 hover:shadow-indigo-600/35 active:scale-[0.99]"
-            >
-              {isLoading ? (
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                  <span>Tekshirilmoqda...</span>
-                </div>
-              ) : (
-                <>
-                  <span>Tizimga kirish</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          </form>
-
-          {/* Pastki xavfsizlik belgisi (minimal va korporativ) */}
-          <div className="mt-6 pt-5 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-            <Lock className="w-3.5 h-3.5 text-emerald-500" />
-            <span>256-bit SSL xavfsiz shifrlangan ulanish</span>
-          </div>
-
+          </section>
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="relative z-10 w-full max-w-5xl mx-auto px-6 py-5 flex items-center justify-center text-xs text-slate-400 dark:text-slate-500">
-        <span>© 2026 ecosHR • Barcha huquqlar himoyalangan.</span>
-      </footer>
+      {/* Bottom Footer */}
+      <footer className="relative z-10 w-full max-w-[1320px] mx-auto px-5 sm:px-8 py-4 border-t border-slate-200/60 dark:border-white/[0.06] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <span>{t.footerCopy}</span>
 
+        <div className="flex items-center gap-4">
+          <a
+            href="/ecosHR.apk"
+            className="inline-flex items-center gap-1.5 text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Android APK</span>
+          </a>
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+            <span>{t.sslBadge}</span>
+          </span>
+          <span className="text-slate-400 dark:text-slate-500">{t.version}</span>
+        </div>
+      </footer>
     </div>
   );
 }
