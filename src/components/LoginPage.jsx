@@ -224,21 +224,26 @@ export default function LoginPage({ onLoginSuccess }) {
 
       {/* Main Split Workspace */}
       <main className="relative z-10 w-full max-w-[1320px] mx-auto px-5 sm:px-8 py-4 lg:py-6 flex-1 flex items-center">
-        {/* Desktop Seamless Hero Illustration anchored cleanly between Feature Cards and Login Card */}
+        {/* Desktop Seamless Hero Illustration aligned exactly like reference mockup */}
         <div
           aria-hidden="true"
-          className="hidden lg:flex items-end justify-center pointer-events-none select-none absolute lg:left-[270px] lg:right-[415px] xl:left-[300px] xl:right-[445px] bottom-2 xl:bottom-4 z-10"
+          className="hidden lg:flex items-center justify-center pointer-events-none select-none absolute lg:left-[265px] lg:right-[410px] xl:left-[295px] xl:right-[435px] top-1/2 -translate-y-[42%] z-10"
         >
-          <img
-            src={loginHeroImg}
-            alt=""
-            className="w-full max-w-[580px] xl:max-w-[630px] h-auto object-contain mix-blend-multiply dark:mix-blend-normal dark:opacity-85"
-          />
+          {/* Soft ambient lavender tilted backdrop shapes behind laptop */}
+          <div className="relative w-full max-w-[590px] xl:max-w-[640px]">
+            <div className="absolute -top-6 right-16 w-48 h-64 rounded-[36px] bg-gradient-to-br from-indigo-300/30 via-violet-300/20 to-transparent dark:from-indigo-500/20 dark:to-transparent rotate-12 blur-[1px]" />
+            <div className="absolute bottom-2 left-12 w-56 h-44 rounded-[32px] bg-gradient-to-tr from-indigo-200/40 via-purple-200/20 to-transparent dark:from-purple-500/15 dark:to-transparent -rotate-6 blur-[1px]" />
+            <img
+              src={loginHeroImg}
+              alt=""
+              className="relative z-10 w-full h-auto object-contain drop-shadow-[0_18px_36px_rgba(79,70,229,0.14)]"
+            />
+          </div>
         </div>
 
         <div className="relative z-20 w-full flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
           {/* Left Hero Showcase */}
-          <section className="w-full lg:max-w-[540px] flex flex-col justify-center">
+          <section className="w-full lg:max-w-[500px] flex flex-col justify-center">
             <div className="inline-flex items-center gap-2.5 mb-3.5">
               <span className="w-6 h-[2.5px] rounded-full bg-[#6C47FF]" />
               <span className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-indigo-300">
@@ -252,12 +257,12 @@ export default function LoginPage({ onLoginSuccess }) {
               {t.heroTitle2}
             </h1>
 
-            <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-400 mt-3.5 max-w-[390px] leading-relaxed">
+            <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-400 mt-3.5 max-w-[360px] leading-relaxed">
               {t.heroDesc}
             </p>
 
-            {/* Feature cards */}
-            <div className="mt-6 max-w-[295px] xl:max-w-[315px] space-y-2.5 relative z-20">
+            {/* Clean borderless feature rows matching reference mockup */}
+            <div className="mt-7 max-w-[285px] xl:max-w-[300px] space-y-4 relative z-20">
               {[
                 { icon: Users, title: t.feat1Title, desc: t.feat1Desc },
                 { icon: CalendarDays, title: t.feat2Title, desc: t.feat2Desc },
@@ -265,14 +270,11 @@ export default function LoginPage({ onLoginSuccess }) {
               ].map((item, idx) => {
                 const IconComp = item.icon;
                 return (
-                  <div
-                    key={idx}
-                    className="flex items-center gap-3 p-3 rounded-2xl bg-white/92 dark:bg-white/[0.06] border border-white dark:border-white/[0.08] shadow-sm shadow-indigo-900/[0.05] backdrop-blur-md"
-                  >
-                    <div className="w-9 h-9 rounded-xl bg-[#F0ECFF] dark:bg-indigo-500/15 text-[#6C47FF] dark:text-indigo-300 flex items-center justify-center shrink-0">
+                  <div key={idx} className="flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-xl bg-[#EDEAFF] dark:bg-indigo-500/15 text-[#6C47FF] dark:text-indigo-300 flex items-center justify-center shrink-0 shadow-2xs">
                       <IconComp className="w-[18px] h-[18px]" />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 pt-0.5">
                       <div className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white truncate">
                         {item.title}
                       </div>
@@ -290,7 +292,7 @@ export default function LoginPage({ onLoginSuccess }) {
               <img
                 src={loginHeroImg}
                 alt="ecosHR Dashboard & Mobile App"
-                className="w-full h-auto object-contain select-none mix-blend-multiply dark:mix-blend-normal dark:opacity-85"
+                className="w-full h-auto object-contain select-none drop-shadow-[0_14px_28px_rgba(79,70,229,0.14)]"
               />
             </div>
           </section>
