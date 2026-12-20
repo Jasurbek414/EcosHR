@@ -1,0 +1,4 @@
+sdk/
+*.so
+*.so.*
+ecoshr_isup_bridge

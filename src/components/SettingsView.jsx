@@ -311,74 +311,17 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
   // ========================================================
   // 2. TIZIM FOYDALANUVCHILARI (User Management)
   // ========================================================
-  const [systemUsers, setSystemUsers] = useState(() => {
-    const saved = localStorage.getItem('ecoshr_system_users');
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    return [
-      {
-        id: "USR-01",
-        fullName: "Malika Rahimova",
-        username: "admin_malika",
-        role: "Kompaniya Admini",
-        roleKey: "admin",
-        email: "admin@orient-tech.uz",
-        avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
-        status: "active",
-        lastLogin: "Hozir (Aktiv)",
-        department: "Kadrlar Bo'limi"
-      },
-      {
-        id: "USR-02",
-        fullName: "Muhammadjon Boltabaev",
-        username: "ceo_boltabaev",
-        role: "Bosh Rahbariyat (CEO)",
-        roleKey: "admin",
-        email: "m.boltabaev@orient-tech.uz",
-        avatar: "https://api.ecoshr.uz/static/uploads/faces/1.jpg",
-        status: "active",
-        lastLogin: "Bugun, 08:30",
-        department: "Direktorat"
-      },
-      {
-        id: "USR-03",
-        fullName: "Nilufar Shokirova",
-        username: "buxgalter_nilufar",
-        role: "Bosh Buxgalter",
-        roleKey: "buxgalter",
-        email: "n.shokirova@orient-tech.uz",
-        avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80",
-        status: "active",
-        lastLogin: "Bugun, 09:12",
-        department: "Moliya"
-      },
-      {
-        id: "USR-04",
-        fullName: "Dedaxojayev Shokirjon",
-        username: "it_shokirjon",
-        role: "Bo'lim Boshlig'i (Team Lead)",
-        roleKey: "teamlead",
-        email: "sh.dedaxojayev@orient-tech.uz",
-        avatar: "https://api.ecoshr.uz/static/uploads/faces/5115770233.jpg",
-        status: "active",
-        lastLogin: "Kecha, 18:05",
-        department: "Axborot Texnologiyalari"
-      },
-      {
-        id: "USR-05",
-        fullName: "Akmal Saidov",
-        username: "security_akmal",
-        role: "Nazoratchi / Xavfsizlik",
-        roleKey: "security",
-        email: "a.saidov@orient-tech.uz",
-        avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-        status: "blocked",
-        lastLogin: "24-okt, 14:20",
-        department: "Xavfsizlik Xizmati"
+  const [systemUsers, setSystemUsers] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    SettingsApi.getCompanyUsers().then((list) => {
+      if (active && Array.isArray(list)) {
+        setSystemUsers(list);
       }
-    ];
-  });
+    });
+    return () => { active = false; };
+  }, []);
 
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
   const [newUserForm, setNewUserForm] = useState({
@@ -391,7 +334,7 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
     department: 'Kadrlar Bo\'limi'
   });
 
-  const handleCreateUser = (e) => {
+  const handleCreateUser = async (e) => {
     e.preventDefault();
     if (!newUserForm.fullName || !newUserForm.username || !newUserForm.password) {
       alert("Iltimos, barcha maydonlarni to'ldiring!");
@@ -399,25 +342,27 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
     }
 
     const matchedEmp = employees.find(emp => emp.name === newUserForm.fullName);
-    const userEntry = {
-      id: `USR-${String(systemUsers.length + 1).padStart(2, '0')}`,
+    const compDomain = currentUser?.domain || 'orient-tech';
+    const payload = {
       fullName: newUserForm.fullName,
       username: newUserForm.username.toLowerCase().trim(),
+      password: newUserForm.password,
       role: newUserForm.role,
       roleKey: newUserForm.roleKey,
-      email: newUserForm.email || `${newUserForm.username}@orient-tech.uz`,
-      avatar: matchedEmp ? matchedEmp.avatar : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-      status: "active",
-      lastLogin: "Hali kirmagan",
+      email: newUserForm.email || `${newUserForm.username.toLowerCase().trim()}@${compDomain}.uz`,
+      avatar: matchedEmp ? matchedEmp.avatar : "",
       department: newUserForm.department
     };
 
-    const updated = [userEntry, ...systemUsers];
-    setSystemUsers(updated);
-    StorageService.safeSet('ecoshr_system_users', updated);
-    SettingsApi.saveSetting('system_users', updated);
+    const res = await SettingsApi.createCompanyUser(payload);
+    if (!res?.success || !res.user) {
+      alert(res?.error || "Foydalanuvchini saqlab bo'lmadi");
+      return;
+    }
+
+    setSystemUsers(prev => [res.user, ...prev]);
     setIsAddUserModalOpen(false);
-    triggerSaveNotification(`"${userEntry.fullName}" uchun yangi login yaratildi!`);
+    triggerSaveNotification(`"${res.user.fullName}" uchun yangi login yaratildi!`);
     setNewUserForm({
       fullName: '',
       username: '',
@@ -429,27 +374,24 @@ export default function SettingsView({ employees = [], currentUser, onUpdateCurr
     });
   };
 
-  const handleToggleUserStatus = (id) => {
-    const updated = systemUsers.map(user => {
-      if (user.id === id) {
-        const newStatus = user.status === 'active' ? 'blocked' : 'active';
-        return { ...user, status: newStatus };
-      }
-      return user;
-    });
-    setSystemUsers(updated);
-    StorageService.safeSet('ecoshr_system_users', updated);
-    SettingsApi.saveSetting('system_users', updated);
-    triggerSaveNotification("Foydalanuvchi faollik holati o'zgartirildi!");
+  const handleToggleUserStatus = async (id) => {
+    const target = systemUsers.find(u => u.id === id);
+    if (!target) return;
+    const newStatus = target.status === 'active' ? 'blocked' : 'active';
+    const res = await SettingsApi.updateCompanyUser(id, { status: newStatus });
+    if (res?.success) {
+      setSystemUsers(prev => prev.map(user => (user.id === id ? { ...user, status: newStatus } : user)));
+      triggerSaveNotification("Foydalanuvchi faollik holati o'zgartirildi!");
+    }
   };
 
-  const handleDeleteUser = (id) => {
+  const handleDeleteUser = async (id) => {
     if (window.confirm("Haqiqatan ham ushbu foydalanuvchini tizimdan o'chirmoqchimisiz?")) {
-      const updated = systemUsers.filter(u => u.id !== id);
-      setSystemUsers(updated);
-      StorageService.safeSet('ecoshr_system_users', updated);
-      SettingsApi.saveSetting('system_users', updated);
-      triggerSaveNotification("Foydalanuvchi o'chirildi!");
+      const res = await SettingsApi.deleteCompanyUser(id);
+      if (res?.success) {
+        setSystemUsers(prev => prev.filter(u => u.id !== id));
+        triggerSaveNotification("Foydalanuvchi o'chirildi!");
+      }
     }
   };
 

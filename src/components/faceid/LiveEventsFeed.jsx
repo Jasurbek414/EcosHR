@@ -50,7 +50,7 @@ export default function LiveEventsFeed({ initialEvents = [] }) {
       const photoPath = log.image_path || log.photo || '';
       const avatar = photoPath
         ? (photoPath.startsWith('http') ? photoPath : `${API_BASE}${photoPath.startsWith('/') ? '' : '/'}${photoPath}`)
-        : `${API_BASE}/static/uploads/faces/${empNo}.jpg`;
+        : `${API_BASE}/static/uploads/faces/${currentDomain || 'orient-tech'}_${empNo}.jpg`;
 
       const mapped = {
         id: `LOG-${log.id || Date.now()}`,

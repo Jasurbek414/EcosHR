@@ -38,35 +38,31 @@ export default function FaceSyncEngine({ employees, onOpenUploadModal, onSyncSin
     return true;
   });
 
-  const handleSyncSingle = (emp) => {
+  const handleSyncSingle = async (emp) => {
     setSyncingId(emp.id);
-    if (onSyncSingleEmployee) {
-      onSyncSingleEmployee(emp);
-    }
-    setTimeout(() => {
+    try {
+      if (onSyncSingleEmployee) {
+        await onSyncSingleEmployee(emp);
+      }
+    } finally {
       setSyncingId(null);
-    }, 1200);
+    }
   };
 
-  const handleSyncAll = () => {
+  const handleSyncAll = async () => {
     setIsSyncingAll(true);
-    setSyncProgress(0);
-
-    let current = 0;
-    const interval = setInterval(() => {
-      current += 15;
-      if (current >= 100) {
-        setSyncProgress(100);
-        clearInterval(interval);
-        setTimeout(() => {
-          setIsSyncingAll(false);
-          setSyncProgress(0);
-          if (onSyncAllEmployees) onSyncAllEmployees();
-        }, 800);
-      } else {
-        setSyncProgress(current);
+    setSyncProgress(50);
+    try {
+      if (onSyncAllEmployees) {
+        await onSyncAllEmployees();
       }
-    }, 200);
+      setSyncProgress(100);
+    } finally {
+      setTimeout(() => {
+        setIsSyncingAll(false);
+        setSyncProgress(0);
+      }, 400);
+    }
   };
 
   return (

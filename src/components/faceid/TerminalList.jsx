@@ -104,9 +104,9 @@ export default function TerminalList({
                   <span className="font-bold text-slate-900 dark:text-slate-200">{term.brand} {term.model}</span>
                 </div>
                 <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                  <span>IP Manzil:</span>
+                  <span>Tarmoq / IP:</span>
                   <span className="font-mono font-semibold text-slate-800 dark:text-slate-300 bg-slate-50 dark:bg-white/[0.04] px-1.5 py-0.5 rounded">
-                    {term.ip || '192.168.23.51'}
+                    {term.ip || 'ISUP 5.0 Bulut'}
                   </span>
                 </div>
                 {term.serialNumber && (

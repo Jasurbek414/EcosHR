@@ -12,16 +12,17 @@ import {
   Layers,
   Sparkles
 } from 'lucide-react';
+import { FaceIdApi } from '../../services/api';
 
 export default function TerminalModal({ isOpen, onClose, onSave, terminal = null }) {
   const [formData, setFormData] = useState({
     name: '',
     brand: 'Hikvision',
     model: 'DS-K1T673DX MinMoe',
-    ip: '192.168.23.51',
+    ip: '',
     port: 80,
     connectionType: 'isup', // 'isup' or 'lan'
-    serialNumber: 'DS-K1T673DX20240326V041000ENFD2880612',
+    serialNumber: '',
     direction: 'AUTO', // 'ENTRANCE', 'EXIT', 'AUTO'
     username: 'admin',
     password: '',
@@ -50,13 +51,13 @@ export default function TerminalModal({ isOpen, onClose, onSave, terminal = null
       });
     } else {
       setFormData({
-        name: 'Bosh Kirish (DS-K1T673DX)',
+        name: 'Bosh Kirish Terminali',
         brand: 'Hikvision',
         model: 'DS-K1T673DX MinMoe',
-        ip: '192.168.23.51',
+        ip: '',
         port: 80,
         connectionType: 'isup',
-        serialNumber: 'DS-K1T673DX20240326V041000ENFD2880612',
+        serialNumber: '',
         direction: 'AUTO',
         username: 'admin',
         password: '',
@@ -69,18 +70,12 @@ export default function TerminalModal({ isOpen, onClose, onSave, terminal = null
 
   if (!isOpen) return null;
 
-  const handleTestConnection = () => {
+  const handleTestConnection = async () => {
     setTesting(true);
     setTestResult(null);
-    setTimeout(() => {
-      setTesting(false);
-      setTestResult({
-        success: true,
-        latency: '18ms',
-        firmware: 'V4.10.0 build 240326',
-        message: 'Terminal aloqasi muvaffaqiyatli o\'rnatildi (ISUP 5.0 Onlayn)'
-      });
-    }, 1200);
+    const res = await FaceIdApi.pingTerminal(terminal?.id, formData.serialNumber);
+    setTesting(false);
+    setTestResult(res);
   };
 
   const handleSubmit = (e) => {
@@ -235,7 +230,7 @@ export default function TerminalModal({ isOpen, onClose, onSave, terminal = null
                 type="text"
                 value={formData.ip}
                 onChange={e => setFormData({ ...formData, ip: e.target.value })}
-                placeholder="192.168.23.51"
+                placeholder={formData.connectionType === 'isup' ? "Ixtiyoriy (ISUP bulut)" : "192.168.1.100"}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] text-slate-900 dark:text-white text-xs font-mono focus:ring-2 focus:ring-indigo-500 focus:outline-none"
               />
             </div>

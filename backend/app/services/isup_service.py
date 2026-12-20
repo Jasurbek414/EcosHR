@@ -41,21 +41,25 @@ class ISUP5Server:
         os.makedirs(self.data_dir, exist_ok=True)
 
     def start(self):
-        """ISUP 5.0 serverini barcha belgilangan portlarda ishga tushirish"""
+        """EcosHR mustaqil ISUP 5.0 serverini ishga tushirish"""
         self.running = True
-        
-        # 1. CMS TCP Listener (default 7670)
-        t_cms = threading.Thread(target=self._run_server, args=(self.cms_port, "CMS"), daemon=True)
-        t_cms.start()
+        external_bridge = os.getenv("EXTERNAL_ISUP_BRIDGE", "false").lower() == "true"
 
-        # 1b. CMS UDP Listener (ba'zi Hikvision ISUP firmware UDP orqali ulanadi)
-        t_cms_udp = threading.Thread(target=self._run_udp_cms_server, args=(self.cms_port,), daemon=True)
-        t_cms_udp.start()
+        if not external_bridge:
+            # 1. CMS TCP Listener (default 7670)
+            t_cms = threading.Thread(target=self._run_server, args=(self.cms_port, "CMS"), daemon=True)
+            t_cms.start()
 
-        # 2. Alarm TCP Listener (default 7671)
-        t_alarm = threading.Thread(target=self._run_server, args=(self.alarm_port, "Alarm"), daemon=True)
-        t_alarm.start()
-        
+            # 1b. CMS UDP Listener (ba'zi Hikvision ISUP firmware UDP orqali ulanadi)
+            t_cms_udp = threading.Thread(target=self._run_udp_cms_server, args=(self.cms_port,), daemon=True)
+            t_cms_udp.start()
+
+            # 2. Alarm TCP Listener (default 7671)
+            t_alarm = threading.Thread(target=self._run_server, args=(self.alarm_port, "Alarm"), daemon=True)
+            t_alarm.start()
+        else:
+            print(f"[*] EcosHR ISUP 5.0 tashqi SDK konteyneriga bog'landi: {os.getenv('ISUP_BRIDGE_URL', 'http://hr-isup:8109')}")
+
         # 3. Vaqti-vaqti bilan qurilmalar onlaynligini tekshiruvchi fon oqimi
         t_health = threading.Thread(target=self._check_devices_health, daemon=True)
         t_health.start()
@@ -481,15 +485,7 @@ class ISUP5Server:
             self.socketio.emit("device_status_update", payload, to=f"company:{domain}")
 
     def _check_devices_health(self):
-        """Har 15 soniyada faqat ro'yxatdan o'tgan terminallar onlaynligini tekshirish"""
-        use_shared_bridge = os.getenv("ALLOW_SHARED_ISUP_BRIDGE", "false").lower() == "true"
-        bridge_urls = [
-            "http://127.0.0.1:8099/devices",
-            "http://172.24.0.1:8099/devices",
-            "http://172.17.0.1:8099/devices",
-            "http://host.docker.internal:8099/devices"
-        ]
-        
+        """Har 15 soniyada faqat EcosHR da ro'yxatdan o'tgan terminallar onlaynligini tekshirish"""
         while self.running:
             time.sleep(15)
             now = time.time()
@@ -501,50 +497,56 @@ class ISUP5Server:
                         dev["status"] = "offline"
                         self._notify_device_status(dev_id, "offline", dev, domain=dev.get("domain"))
 
-            # 2. Umumiy bridge faqat ruxsat berilganda va FAQAT EcosHR da ro'yxatdan o'tgan terminallar uchun tekshiriladi
-            if not use_shared_bridge:
+            # 2. Faqat EcosHR ning o'z C++ SDK Bridge (8109) dan ulangan va EcosHR da ro'yxatdan o'tgan terminallarni tekshirish
+            bridge_base = self._get_bridge_base_url()
+            if not bridge_base:
                 continue
 
-            for url in bridge_urls:
-                try:
-                    import urllib.request
-                    req = urllib.request.Request(url, headers={"Connection": "close"})
-                    with urllib.request.urlopen(req, timeout=2) as resp:
-                        data = json.loads(resp.read().decode())
-                        bridge_devs = data.get("devices", [])
-                        for bdev in bridge_devs:
-                            b_id = bdev.get("deviceID") or bdev.get("serial")
-                            if not b_id:
-                                continue
-                            serial = bdev.get("serial", b_id)
-                            owner_domain, _ = self._find_device_owner(b_id, serial)
-                            if not owner_domain:
-                                continue
-                            self.connected_devices[b_id] = {
-                                "id": b_id,
-                                "name": f"Terminal ({serial})",
-                                "model": "Hikvision MinMoe (ISUP 5.0)",
-                                "serialNumber": serial,
-                                "ip": "ISUP-Bridge",
-                                "port": self.cms_port,
-                                "protocol": "ISUP 5.0",
-                                "status": "online",
-                                "last_seen": now,
-                                "source": "bridge",
-                                "domain": owner_domain,
-                                "lUserID": bdev.get("lUserID", 0)
-                            }
-                            self._sync_device_with_settings(self.connected_devices[b_id])
-                        break
-                except Exception:
-                    pass
+            try:
+                import urllib.request
+                req = urllib.request.Request(f"{bridge_base}/devices", headers={"Connection": "close"})
+                with urllib.request.urlopen(req, timeout=2) as resp:
+                    data = json.loads(resp.read().decode())
+                    bridge_devs = data.get("devices", [])
+                    active_bridge_keys = set()
+                    for bdev in bridge_devs:
+                        b_id = bdev.get("deviceID") or bdev.get("serial")
+                        if not b_id:
+                            continue
+                        serial = bdev.get("serial", b_id)
+                        owner_domain, _ = self._find_device_owner(b_id, serial)
+                        if not owner_domain:
+                            continue
+                        active_bridge_keys.add(b_id)
+                        self.connected_devices[b_id] = {
+                            "id": b_id,
+                            "name": f"Terminal ({serial})",
+                            "model": "Hikvision MinMoe (ISUP 5.0)",
+                            "serialNumber": serial,
+                            "ip": "EcosHR ISUP Bridge",
+                            "port": self.cms_port,
+                            "protocol": "ISUP 5.0",
+                            "status": "online",
+                            "last_seen": now,
+                            "source": "bridge",
+                            "domain": owner_domain,
+                            "lUserID": bdev.get("lUserID", 0)
+                        }
+                        self._sync_device_with_settings(self.connected_devices[b_id])
+                    for dev_id, dev in list(self.connected_devices.items()):
+                        if dev.get("source") == "bridge" and dev_id not in active_bridge_keys:
+                            dev["status"] = "offline"
+            except Exception:
+                pass
 
     def _get_bridge_base_url(self):
-        """Faqat ruxsat etilganda faol ISUP Bridge manzilini aniqlash"""
-        if os.getenv("ALLOW_SHARED_ISUP_BRIDGE", "false").lower() != "true":
-            return None
+        """Faqat EcosHR ning o'z mustaqil ISUP Bridge manzilini aniqlash (CRM 8099 ga kirmaydi)"""
+        env_url = (os.getenv("ISUP_BRIDGE_URL") or "").strip().rstrip("/")
+        candidates = [env_url] if env_url else ["http://hr-isup:8109", "http://127.0.0.1:8109", "http://172.17.0.1:8109"]
         import urllib.request
-        for bh in ["http://127.0.0.1:8099", "http://172.24.0.1:8099", "http://172.17.0.1:8099", "http://host.docker.internal:8099"]:
+        for bh in candidates:
+            if not bh:
+                continue
             try:
                 req = urllib.request.Request(f"{bh}/devices", headers={"Connection": "close"})
                 with urllib.request.urlopen(req, timeout=1.5) as resp:
@@ -554,8 +556,8 @@ class ISUP5Server:
                 pass
         return None
 
-    def _resolve_target_luserids(self, device_id=None, allowed_device_ids=None):
-        """Faqat kompaniyaning o'ziga tegishli ulangan bridge lUserID larini qaytarish"""
+    def _resolve_target_devices(self, device_id=None, allowed_device_ids=None):
+        """Faqat kompaniyaning o'ziga tegishli ulangan bridge qurilmalarini qaytarish"""
         allowed_set = {str(x).strip().lower() for x in (allowed_device_ids or []) if x}
         if allowed_device_ids is not None and not allowed_set:
             return []
@@ -573,20 +575,21 @@ class ISUP5Server:
             if allowed_device_ids is not None:
                 if d_id not in allowed_set and d_ser not in allowed_set:
                     continue
-            targets.append(dev.get("lUserID", 0))
+            targets.append(dev)
         return targets
 
     def push_user_and_face(self, employee_no, name, image_path=None, device_id=None, allowed_device_ids=None):
         """Faqat joriy kompaniya terminallariga xodim va yuz rasmini yuklash"""
-        l_uids = self._resolve_target_luserids(device_id=device_id, allowed_device_ids=allowed_device_ids)
-        if not l_uids:
+        target_devs = self._resolve_target_devices(device_id=device_id, allowed_device_ids=allowed_device_ids)
+        if not target_devs:
             return {"success": False, "error": "Kompaniyaga biriktirilgan faol ISUP Bridge terminal topilmadi"}
 
         bridge = self._get_bridge_base_url()
         if not bridge:
-            return {"success": False, "error": "ISUP Bridge faol emas"}
+            return {"success": False, "error": "EcosHR ISUP Bridge faol emas"}
 
         import requests as req_lib
+        import urllib.parse
         emp_str = str(employee_no)
 
         user_payload = {
@@ -609,9 +612,11 @@ class ISUP5Server:
             all_ok = False
             last_status = 500
             face_msg = ""
-            for l_uid in l_uids:
+            for dev in target_devs:
+                l_uid = dev.get("lUserID", 0)
+                dev_ser = urllib.parse.quote(str(dev.get("serialNumber") or dev.get("id") or ""))
                 r_user = req_lib.post(
-                    f"{bridge}/ISAPI/AccessControl/UserInfo/Record?format=json&devIndex={l_uid}",
+                    f"{bridge}/ISAPI/AccessControl/UserInfo/Record?format=json&devSerial={dev_ser}&devIndex={l_uid}",
                     json=user_payload,
                     timeout=8
                 )
@@ -625,7 +630,7 @@ class ISUP5Server:
                     })
                     with open(image_path, "rb") as img_f:
                         r_face = req_lib.post(
-                            f"{bridge}/ISAPI/Intelligent/FDLib/FDSetUp?format=json&devIndex={l_uid}",
+                            f"{bridge}/ISAPI/Intelligent/FDLib/FDSetUp?format=json&devSerial={dev_ser}&devIndex={l_uid}",
                             files={
                                 "FaceDataRecord": (None, meta, "application/json"),
                                 "img": (f"{emp_str}.jpg", img_f, "image/jpeg")
@@ -648,16 +653,19 @@ class ISUP5Server:
 
     def reboot_device(self, device_id=None, allowed_device_ids=None):
         """Faqat kompaniya egasi bo'lgan terminalni qayta yuklash"""
-        l_uids = self._resolve_target_luserids(device_id=device_id, allowed_device_ids=allowed_device_ids)
-        if not l_uids:
+        target_devs = self._resolve_target_devices(device_id=device_id, allowed_device_ids=allowed_device_ids)
+        if not target_devs:
             return {"success": False, "error": "Tanlangan terminal ushbu kompaniyada faol emas"}
         bridge = self._get_bridge_base_url()
         if not bridge:
-            return {"success": False, "error": "ISUP Bridge topilmadi"}
+            return {"success": False, "error": "EcosHR ISUP Bridge topilmadi"}
         try:
             import urllib.request
+            import urllib.parse
+            dev = target_devs[0]
+            dev_ser = urllib.parse.quote(str(dev.get("serialNumber") or dev.get("id") or ""))
             req = urllib.request.Request(
-                f"{bridge}/ISAPI/System/reboot?devIndex={l_uids[0]}",
+                f"{bridge}/ISAPI/System/reboot?devSerial={dev_ser}&devIndex={dev.get('lUserID', 0)}",
                 method="PUT",
                 data=b""
             )
@@ -672,18 +680,22 @@ class ISUP5Server:
         if allowed_device_ids is not None and not allowed_set:
             return {"success": False, "error": "Kompaniyaga terminal biriktirilmagan"}
 
-        # 1. Agar qurilma bridge orqali ulangan bo'lsa (egasi tekshirilgan)
-        l_uids = self._resolve_target_luserids(device_id=device_id, allowed_device_ids=allowed_device_ids)
-        if l_uids and os.getenv("ALLOW_SHARED_ISUP_BRIDGE", "false").lower() == "true":
+        # 1. Agar qurilma EcosHR ISUP Bridge orqali ulangan bo'lsa (egasi tekshirilgan)
+        target_devs = self._resolve_target_devices(device_id=device_id, allowed_device_ids=allowed_device_ids)
+        if target_devs:
             bridge = self._get_bridge_base_url()
             if bridge:
                 payload = b"<RemoteControlDoor><cmd>open</cmd><doorNo>1</doorNo></RemoteControlDoor>"
                 try:
                     import urllib.request
-                    url = f"{bridge}/ISAPI/AccessControl/RemoteControl/door/1?devIndex={l_uids[0]}"
+                    import urllib.parse
+                    dev = target_devs[0]
+                    dev_ser = urllib.parse.quote(str(dev.get("serialNumber") or dev.get("id") or ""))
+                    url = f"{bridge}/ISAPI/AccessControl/RemoteControl/door/1?devSerial={dev_ser}&devIndex={dev.get('lUserID', 0)}"
                     req = urllib.request.Request(url, data=payload, method="PUT", headers={"Content-Type": "application/xml"})
                     with urllib.request.urlopen(req, timeout=5) as resp:
-                        return {"success": True, "message": "Eshik ochish buyrug'i ISUP Bridge orqali yuborildi"}
+                        if resp.status == 200:
+                            return {"success": True, "message": "Eshik ochish buyrug'i ISUP Bridge orqali yuborildi"}
                 except Exception:
                     pass
 

@@ -283,13 +283,11 @@ export const FaceIdApi = {
         method: 'POST',
         body: JSON.stringify({ terminalId, doorNo })
       });
-      if (res.ok) {
-        return await res.json();
-      }
+      return await res.json();
     } catch (err) {
       console.warn("Eshikni ochish API xatosi:", err.message);
     }
-    return { success: false };
+    return { success: false, error: "Server bilan aloqa o'rnatilmadi" };
   },
 
   /**
@@ -301,13 +299,11 @@ export const FaceIdApi = {
         method: 'POST',
         body: JSON.stringify({ terminalId })
       });
-      if (res.ok) {
-        return await res.json();
-      }
+      return await res.json();
     } catch (err) {
       console.warn("Qayta yuklash API xatosi:", err.message);
     }
-    return { success: false };
+    return { success: false, error: "Server bilan aloqa o'rnatilmadi" };
   },
 
   /**
@@ -323,9 +319,10 @@ export const FaceIdApi = {
         if (data.success && Array.isArray(data.logs)) {
           return data.logs.map(log => {
             const timeStr = log.event_time ? log.event_time.replace('T', ' ').slice(11, 19) : "";
+            const domPrefix = AuthService.getDomain() || 'orient-tech';
             const faceUrl = log.image_path
               ? (log.image_path.startsWith('http') ? log.image_path : `${API_BASE}${log.image_path.startsWith('/') ? '' : '/'}${log.image_path}`)
-              : `${API_BASE}/static/uploads/faces/${log.employee_no}.jpg`;
+              : `${API_BASE}/static/uploads/faces/${domPrefix}_${log.employee_no}.jpg`;
 
             return {
               id: `LOG-${log.id}`,
@@ -416,7 +413,7 @@ export const FaceIdApi = {
           latency: "14ms",
           firmware: data.data?.DeviceInfo?.firmwareVersion || "V4.10.0",
           message: data.success
-            ? "Terminal aloqasi muvaffaqiyatli o'rnatildi (ecoshr.uz ISUP 5.0 Onlayn)"
+            ? "Terminal aloqasi muvaffaqiyatli o'rnatildi (EcosHR ISUP 5.0 Onlayn)"
             : (data.error || "Terminal ulanmagan")
         };
       }
@@ -424,10 +421,81 @@ export const FaceIdApi = {
       console.warn("Test ulanish xatosi:", err.message);
     }
     return { success: false, message: "Server bilan aloqa o'rnatilmadi" };
+  },
+
+  async pingTerminal(devId, serialNumber = '') {
+    try {
+      if (devId && !String(devId).startsWith('TERM-')) {
+        const res = await apiFetch(`/api/devices/${encodeURIComponent(devId)}/ping`, { method: 'GET' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.isOnline) {
+            return {
+              success: true,
+              message: `Terminal onlayn (${data.protocol || 'ISUP 5.0'})`
+            };
+          }
+        }
+      }
+      const isup = await this.getIsupStatus();
+      const targetSerial = String(serialNumber || '').trim().toLowerCase();
+      if (isup?.success && Array.isArray(isup.devices)) {
+        const matched = isup.devices.find(
+          d =>
+            (targetSerial && String(d.serialNumber || '').toLowerCase() === targetSerial) ||
+            (devId && String(d.id || '').toLowerCase() === String(devId).toLowerCase())
+        );
+        if (matched && matched.status === 'online') {
+          return { success: true, message: "Terminal ISUP 5.0 orqali faol ulangan (Onlayn)" };
+        }
+      }
+      return {
+        success: false,
+        message: "Terminal hozircha onlayn emas. Avval saqlang va terminalda 62.169.27.106:7670 ni yoqing."
+      };
+    } catch (err) {
+      return { success: false, message: err.message || "Tekshiruvda xatolik" };
+    }
   }
 };
 
 export const SettingsApi = {
+  async getCompanyUsers() {
+    try {
+      const res = await apiFetch('/api/company/users', { method: 'GET' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.users)) return data.users;
+      }
+    } catch (e) {
+      console.warn("getCompanyUsers warning:", e.message);
+    }
+    return null;
+  },
+
+  async createCompanyUser(user) {
+    const res = await apiFetch('/api/company/users', {
+      method: 'POST',
+      body: JSON.stringify(user)
+    });
+    return await res.json();
+  },
+
+  async updateCompanyUser(id, data) {
+    const res = await apiFetch(`/api/company/users/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+    return await res.json();
+  },
+
+  async deleteCompanyUser(id) {
+    const res = await apiFetch(`/api/company/users/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+    return await res.json();
+  },
+
   async getProfile() {
     try {
       const res = await apiFetch('/api/settings/profile', { method: 'GET' });

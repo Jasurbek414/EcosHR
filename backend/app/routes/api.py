@@ -690,6 +690,8 @@ def add_user():
                 }), 403
 
     face_image_path = None
+    face_pushed = False
+    face_push_message = ""
     if "face_image" in request.files:
         img      = request.files["face_image"]
         safe_emp_no = re.sub(r'[^a-zA-Z0-9_-]', '', employee_no)
@@ -712,22 +714,26 @@ def add_user():
         from flask import current_app
         isup_server = getattr(current_app, "isup_server", None)
         allowed_ids = _get_company_device_identifiers(domain)
-        pushed_via_isup = False
         if isup_server and allowed_ids:
             try:
                 isup_res = isup_server.push_user_and_face(
                     employee_no, name, save_path, allowed_device_ids=allowed_ids
                 )
-                pushed_via_isup = bool(isup_res.get("success"))
+                face_pushed = bool(isup_res.get("success"))
+                face_push_message = isup_res.get("message") or isup_res.get("error") or ""
             except Exception as e:
-                print("ISUP bridge upload warning:", e)
-        if not pushed_via_isup:
+                face_push_message = str(e)
+        if not face_pushed:
             lan_client = _get_lan_hik_client(domain)
             if lan_client:
                 try:
-                    lan_client.upload_face(employee_no, save_path)
+                    lan_res = lan_client.upload_face(employee_no, save_path)
+                    face_pushed = bool(lan_res.get("success"))
+                    face_push_message = lan_res.get("message") or face_push_message
                 except Exception as e:
-                    print("Hikvision upload warning:", e)
+                    face_push_message = str(e)
+        if not face_pushed and not face_push_message:
+            face_push_message = "Rasm serverga saqlandi (faol terminal topilmadi)"
 
     user = existing_user
     if user:
@@ -804,7 +810,9 @@ def add_user():
         "success": True, 
         "message": f"{name} ma'lumotlari muvaffaqiyatli saqlandi", 
         "user": user.to_dict(),
-        "face_url": f"/{face_image_path}" if face_image_path else None
+        "face_url": f"/{face_image_path}" if face_image_path else None,
+        "face_pushed": face_pushed,
+        "face_push_message": face_push_message
     })
 
 @device_bp.route("/api/users/all", methods=["DELETE", "POST"])
@@ -1218,41 +1226,219 @@ def get_all_settings():
     """Faqat joriy kompaniya sozlamalarini xavfsiz (maxfiy token/parollarsiz) olish"""
     domain = _get_current_domain()
     settings = _load_settings()
-    safe = {}
-    for k, v in settings.items():
-        if k in ("companies", "system_users", "admin_profile", "company_telegram"):
-            continue
-        if k == "devices" and isinstance(v, list):
-            safe["devices"] = [
-                {dk: dv for dk, dv in d.items() if dk != "password"}
-                for d in v
-                if str(d.get("domain") or "orient-tech").strip().lower() == domain
-            ]
-        elif k == "telegram_bot" and isinstance(v, dict):
-            if domain != "orient-tech":
-                continue
-            tb = dict(v)
-            if tb.get("bot_token"):
-                tok = str(tb["bot_token"])
-                tb["bot_token"] = f"{tok[:8]}...{tok[-4:]}" if len(tok) > 12 else "***"
-                tb["has_token"] = True
-            safe[k] = tb
-        else:
-            safe[k] = v
+    safe = {
+        "devices": [
+            {dk: dv for dk, dv in d.items() if dk != "password"}
+            for d in (settings.get("devices") or [])
+            if str(d.get("domain") or "orient-tech").strip().lower() == domain
+        ],
+        "departments": [
+            d for d in (settings.get("departments") or [])
+            if str(d.get("domain") or "orient-tech").strip().lower() == domain
+        ]
+    }
+
+    # Kompaniya kesimidagi shaxsiy sozlamalar
+    comp_map = settings.get("company_settings", {})
+    if isinstance(comp_map, dict) and isinstance(comp_map.get(domain), dict):
+        for ck, cv in comp_map[domain].items():
+            if ck == "telegram_integration" and isinstance(cv, dict):
+                masked = dict(cv)
+                if masked.get("botToken"):
+                    tok = str(masked["botToken"])
+                    masked["botToken"] = f"{tok[:8]}...{tok[-4:]}" if len(tok) > 12 else "***"
+                    masked["has_token"] = True
+                safe[ck] = masked
+            else:
+                safe[ck] = cv
+
+    # Faqat asosiy orient-tech uchun eski top-level sozlamalarga fallback
+    if domain == "orient-tech":
+        for legacy_key in ("company_info", "schedule_info", "permissions_matrix", "mobile_integration", "telegram_bot"):
+            if legacy_key not in safe and legacy_key in settings:
+                val = settings[legacy_key]
+                if legacy_key == "telegram_bot" and isinstance(val, dict):
+                    tb = dict(val)
+                    if tb.get("bot_token"):
+                        tok = str(tb["bot_token"])
+                        tb["bot_token"] = f"{tok[:8]}...{tok[-4:]}" if len(tok) > 12 else "***"
+                        tb["has_token"] = True
+                    safe[legacy_key] = tb
+                else:
+                    safe[legacy_key] = val
+
     return jsonify({"success": True, "settings": safe, "domain": domain})
 
 @device_bp.route("/api/settings/<key>", methods=["POST"])
 @require_admin
 def save_setting_key(key):
-    if key in ("companies", "system_users", "admin_profile", "devices", "company_telegram"):
+    if key in ("companies", "system_users", "admin_profile", "devices", "company_telegram", "company_settings", "departments"):
         return jsonify({"success": False, "error": "Bu kalitni to'g'ridan-to'g'ri yozish mumkin emas"}), 403
+    domain = _get_current_domain()
     data = request.get_json(silent=True) or {}
     if not data and request.form:
         data = dict(request.form)
     settings = _load_settings()
-    settings[key] = data
+
+    comp_map = settings.get("company_settings")
+    if not isinstance(comp_map, dict):
+        comp_map = {}
+    comp_cfg = comp_map.get(domain)
+    if not isinstance(comp_cfg, dict):
+        comp_cfg = {}
+
+    if key == "telegram_integration" and isinstance(data, dict):
+        # Kompaniya Telegram botini shaxsiy company_telegram[domain] ga sinxronlash
+        comp_tg_map = settings.get("company_telegram")
+        if not isinstance(comp_tg_map, dict):
+            comp_tg_map = {}
+        existing_tg = comp_tg_map.get(domain, {}) if isinstance(comp_tg_map.get(domain), dict) else {}
+        tok = str(data.get("botToken") or data.get("bot_token") or "").strip()
+        if not tok or "..." in tok or "***" in tok:
+            tok = existing_tg.get("bot_token", "")
+        admin_cid = str(data.get("adminChatId") or "").strip()
+        admin_cids = [admin_cid] if admin_cid else existing_tg.get("admin_chat_ids", [])
+        comp_tg_map[domain] = {
+            "enabled": bool(data.get("enabled", True)),
+            "bot_token": tok,
+            "bot_username": data.get("botUsername") or existing_tg.get("bot_username") or "",
+            "admin_chat_ids": admin_cids,
+            "notify_on_entry": bool(data.get("notifyOnEntry", False)),
+        }
+        settings["company_telegram"] = comp_tg_map
+        data_to_save = dict(data)
+        if tok:
+            data_to_save["botToken"] = tok
+    else:
+        data_to_save = data
+
+    comp_cfg[key] = data_to_save
+    comp_map[domain] = comp_cfg
+    settings["company_settings"] = comp_map
     _save_settings(settings)
-    return jsonify({"success": True, "key": key, "data": data})
+    return jsonify({"success": True, "key": key, "domain": domain})
+
+
+@device_bp.route("/api/company/users", methods=["GET"])
+@require_admin
+def get_company_system_users():
+    """Faqat joriy kompaniyaga tegishli tizim foydalanuvchilari (parolsiz)"""
+    domain = _get_current_domain()
+    settings = _load_settings()
+    sys_users = settings.get("system_users") or []
+    result = []
+    for u in sys_users:
+        if str(u.get("domain") or "orient-tech").strip().lower() != domain:
+            continue
+        cleaned = {k: v for k, v in u.items() if k not in ("password", "password_hash")}
+        result.append(cleaned)
+    return jsonify({"success": True, "users": result, "domain": domain})
+
+
+@device_bp.route("/api/company/users", methods=["POST"])
+@require_admin
+def create_company_system_user():
+    """Joriy kompaniya ichida real login qila oladigan yangi tizim foydalanuvchisi yaratish"""
+    domain = _get_current_domain()
+    data = request.get_json(silent=True) or {}
+    full_name = str(data.get("fullName") or data.get("full_name") or "").strip()
+    username = str(data.get("username") or "").strip().lower()
+    password = str(data.get("password") or "").strip()
+    role = str(data.get("role") or "HR Menejer").strip()
+    role_key = str(data.get("roleKey") or "hr").strip().lower()
+    email = str(data.get("email") or "").strip().lower()
+    department = str(data.get("department") or "Kadrlar Bo'limi").strip()
+    permissions = data.get("permissions") if isinstance(data.get("permissions"), list) else ["dashboard", "xodimlar", "davomat"]
+
+    if not full_name or not username or not password:
+        return jsonify({"success": False, "error": "Ism, login va parol majburiy!"}), 400
+    if len(password) < 4:
+        return jsonify({"success": False, "error": "Parol kamida 4 ta belgidan iborat bo'lishi kerak"}), 400
+
+    settings = _load_settings()
+    sys_users = settings.get("system_users") or []
+    for u in sys_users:
+        if str(u.get("domain") or "orient-tech").strip().lower() == domain and str(u.get("username") or "").strip().lower() == username:
+            return jsonify({"success": False, "error": f"'{username}' logini bu kompaniyada allaqachon mavjud"}), 409
+
+    entry = {
+        "id": f"USR-{int(time.time() * 1000)}",
+        "domain": domain,
+        "fullName": full_name,
+        "username": username,
+        "password_hash": hash_password(password),
+        "role": role,
+        "roleKey": role_key,
+        "email": email or f"{username}@{domain}.uz",
+        "avatar": data.get("avatar") or "",
+        "status": "active",
+        "lastLogin": "Hali kirmagan",
+        "department": department,
+        "permissions": permissions,
+        "createdAt": now_tashkent_naive().isoformat(),
+    }
+    sys_users.insert(0, entry)
+    settings["system_users"] = sys_users
+    _save_settings(settings)
+    safe_entry = {k: v for k, v in entry.items() if k != "password_hash"}
+    return jsonify({"success": True, "user": safe_entry, "message": f"'{username}' foydalanuvchisi yaratildi"})
+
+
+@device_bp.route("/api/company/users/<target_id>", methods=["PUT"])
+@require_admin
+def update_company_system_user(target_id):
+    """Faqat joriy kompaniyadagi tizim foydalanuvchisini tahrirlash/bloklash"""
+    domain = _get_current_domain()
+    data = request.get_json(silent=True) or {}
+    settings = _load_settings()
+    sys_users = settings.get("system_users") or []
+    t_low = str(target_id).strip().lower()
+
+    updated_user = None
+    for u in sys_users:
+        if str(u.get("domain") or "orient-tech").strip().lower() != domain:
+            continue
+        if str(u.get("id") or "").strip().lower() == t_low or str(u.get("username") or "").strip().lower() == t_low:
+            for field in ("fullName", "role", "roleKey", "email", "department", "status", "permissions"):
+                if field in data and data[field] is not None:
+                    u[field] = data[field]
+            if data.get("password"):
+                u["password_hash"] = hash_password(str(data["password"]))
+                u.pop("password", None)
+            updated_user = {k: v for k, v in u.items() if k not in ("password", "password_hash")}
+            break
+
+    if not updated_user:
+        return jsonify({"success": False, "error": "Foydalanuvchi ushbu kompaniyada topilmadi"}), 404
+
+    settings["system_users"] = sys_users
+    _save_settings(settings)
+    return jsonify({"success": True, "user": updated_user})
+
+
+@device_bp.route("/api/company/users/<target_id>", methods=["DELETE"])
+@require_admin
+def delete_company_system_user(target_id):
+    """Faqat joriy kompaniyadagi tizim foydalanuvchisini o'chirish"""
+    domain = _get_current_domain()
+    settings = _load_settings()
+    sys_users = settings.get("system_users") or []
+    t_low = str(target_id).strip().lower()
+
+    before = len(sys_users)
+    sys_users = [
+        u for u in sys_users
+        if not (
+            str(u.get("domain") or "orient-tech").strip().lower() == domain
+            and (str(u.get("id") or "").strip().lower() == t_low or str(u.get("username") or "").strip().lower() == t_low)
+        )
+    ]
+    if len(sys_users) == before:
+        return jsonify({"success": False, "error": "Foydalanuvchi ushbu kompaniyada topilmadi"}), 404
+
+    settings["system_users"] = sys_users
+    _save_settings(settings)
+    return jsonify({"success": True, "message": "Foydalanuvchi o'chirildi"})
 
 @device_bp.route("/api/company/status", methods=["GET"])
 def get_company_status():
@@ -1796,48 +1982,44 @@ DEFAULT_DEPARTMENTS = [
 @device_bp.route("/api/departments", methods=["GET"])
 @require_auth
 def get_departments():
-    """Bo'limlar ro'yxatini olish - Multi-tenant"""
+    """Bo'limlar ro'yxatini olish - Qat'iy multi-tenant"""
     domain = _get_current_domain()
     settings = _load_settings()
     deps = settings.get("departments")
     if deps is None:
-        deps = list(DEFAULT_DEPARTMENTS)
-        for d in deps:
-            d["domain"] = "orient-tech"
+        deps = [dict(d, domain="orient-tech") for d in DEFAULT_DEPARTMENTS]
         settings["departments"] = deps
         _save_settings(settings)
 
-    for d in deps:
-        if "domain" not in d:
-            d["domain"] = "orient-tech"
-
-    comp_deps = [d for d in deps if d.get("domain") == domain]
+    comp_deps = [d for d in deps if str(d.get("domain") or "orient-tech").strip().lower() == domain]
     return jsonify({"success": True, "departments": comp_deps, "domain": domain})
 
 @device_bp.route("/api/departments", methods=["POST"])
 @require_admin
 def save_department():
-    """Yangi bo'lim qo'shish yoki tahrirlash - Multi-tenant"""
+    """Faqat joriy kompaniya bo'limini qo'shish yoki tahrirlash"""
     domain = _get_current_domain()
     data = request.get_json(silent=True) or dict(request.form)
-    dep_name = data.get("name")
+    dep_name = str(data.get("name") or "").strip()
     if not dep_name:
         return jsonify({"success": False, "error": "Bo'lim nomi majburiy"}), 400
 
     settings = _load_settings()
-    deps = settings.get("departments", list(DEFAULT_DEPARTMENTS))
-    
+    deps = settings.get("departments") or []
+
     dep_id = data.get("id")
     if dep_id:
-        # Tahrirlash
+        updated = False
         for i, d in enumerate(deps):
-            if d.get("id") == dep_id:
-                deps[i] = {**d, **data, "domain": d.get("domain", domain)}
+            if d.get("id") == dep_id and str(d.get("domain") or "orient-tech").strip().lower() == domain:
+                deps[i] = {**d, **data, "id": dep_id, "domain": domain}
+                updated = True
                 break
+        if not updated:
+            return jsonify({"success": False, "error": "Bo'lim ushbu kompaniyada topilmadi"}), 404
     else:
-        # Yangi qo'shish
         new_dep = {
-            "id": f"dep-{int(datetime.datetime.utcnow().timestamp())}",
+            "id": f"dep-{int(time.time() * 1000)}",
             "domain": domain,
             "name": dep_name,
             "code": data.get("code") or dep_name[:3].upper(),
@@ -1849,20 +2031,26 @@ def save_department():
 
     settings["departments"] = deps
     _save_settings(settings)
-    comp_deps = [d for d in deps if d.get("domain") == domain]
+    comp_deps = [d for d in deps if str(d.get("domain") or "orient-tech").strip().lower() == domain]
     return jsonify({"success": True, "departments": comp_deps, "message": "Bo'lim muvaffaqiyatli saqlandi"})
 
 @device_bp.route("/api/departments/<dep_id>", methods=["DELETE"])
 @require_admin
 def delete_department(dep_id):
-    """Bo'limni o'chirish"""
+    """Faqat joriy kompaniya bo'limini o'chirish"""
     domain = _get_current_domain()
     settings = _load_settings()
-    deps = settings.get("departments", list(DEFAULT_DEPARTMENTS))
-    deps = [d for d in deps if d.get("id") != dep_id]
+    deps = settings.get("departments") or []
+    before = len(deps)
+    deps = [
+        d for d in deps
+        if not (d.get("id") == dep_id and str(d.get("domain") or "orient-tech").strip().lower() == domain)
+    ]
+    if len(deps) == before:
+        return jsonify({"success": False, "error": "Bo'lim ushbu kompaniyada topilmadi"}), 404
     settings["departments"] = deps
     _save_settings(settings)
-    comp_deps = [d for d in deps if d.get("domain") == domain]
+    comp_deps = [d for d in deps if str(d.get("domain") or "orient-tech").strip().lower() == domain]
     return jsonify({"success": True, "departments": comp_deps, "message": "Bo'lim o'chirildi"})
 
 # ─────────────────────────────────────────

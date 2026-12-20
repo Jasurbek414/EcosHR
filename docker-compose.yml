@@ -17,6 +17,32 @@ services:
         aliases:
           - hr_backend
 
+  hr-isup:
+    build: ./backend/isup_bridge
+    container_name: hr-isup
+    restart: unless-stopped
+    environment:
+      - ISUP_KEY=Ecos2026
+      - PUBLIC_IP=62.169.27.106
+      - ISUP_CMS_PORT=7670
+      - ISUP_ALARM_PORT=7671
+      - ISUP_STREAM_PORT=7672
+      - ISUP_HTTP_PORT=8109
+      - WEBHOOK_HOST=hr-api
+      - WEBHOOK_PORT=5000
+      - STATIC_ROOT=/app/static
+    ports:
+      - "7670:7670/tcp"   # EcosHR mustaqil Hikvision ISUP 5.0 CMS Port (TCP)
+      - "7670:7670/udp"   # EcosHR mustaqil Hikvision ISUP 5.0 CMS Port (UDP)
+      - "7671:7671/tcp"   # EcosHR mustaqil Hikvision ISUP 5.0 Alarm Port (TCP)
+      - "7671:7671/udp"   # EcosHR mustaqil Hikvision ISUP 5.0 Alarm Port (UDP)
+      - "7672:7672/tcp"   # EcosHR mustaqil Hikvision ISUP 5.0 Stream Port
+      - "8109:8109/tcp"   # EcosHR terminal faceURL olish porti
+    volumes:
+      - ./backend/static:/app/static
+    networks:
+      - hr-net
+
   hr-api:
     build: ./backend
     container_name: hr-api
@@ -28,16 +54,14 @@ services:
       - ISUP_KEY=Ecos2026
       - ISUP_CMS_PORT=7670
       - ISUP_ALARM_PORT=7671
-      - ALLOW_SHARED_ISUP_BRIDGE=false
-    ports:
-      - "7670:7670/tcp"   # EcosHR mustaqil Hikvision ISUP 5.0 CMS Port (TCP)
-      - "7670:7670/udp"   # EcosHR mustaqil Hikvision ISUP 5.0 CMS Port (UDP)
-      - "7671:7671/tcp"   # EcosHR mustaqil Hikvision ISUP 5.0 Alarm Port (TCP)
-      - "7671:7671/udp"   # EcosHR mustaqil Hikvision ISUP 5.0 Alarm Port (UDP)
+      - EXTERNAL_ISUP_BRIDGE=true
+      - ISUP_BRIDGE_URL=http://hr-isup:8109
     volumes:
       - ./backend/data:/app/data
       - ./backend/static/uploads:/app/static/uploads
       - ./backend/app:/app/app
+    depends_on:
+      - hr-isup
     networks:
       - hr-net
 

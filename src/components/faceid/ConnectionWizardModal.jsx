@@ -218,9 +218,9 @@ export default function ConnectionWizardModal({ isOpen, onClose }) {
                 {[
                   { label: "Platform Access Mode", value: "ISUP", hint: "yoki EHome 5.0", key: "isup" },
                   { label: "ISUP Version", value: "V5.0", hint: "versiya tanlovi", key: "ver" },
-                  { label: "Server Address Type", value: "Domain Name", hint: "Domen orqali", key: "addrType" },
-                  { label: "Server Address (Manzil)", value: "ecoshr.uz", hint: "asosiy server", key: "server", highlight: true },
-                  { label: "Server Port (CMS Port)", value: "7670", hint: "EcosHR mustaqil ISUP porti (Alarm: 7671)", key: "port", highlight: true },
+                  { label: "Server Address Type", value: "IP Address", hint: "to'g'ridan-to'g'ri IP", key: "addrType" },
+                  { label: "Server Address (Manzil)", value: "62.169.27.106", hint: "EcosHR server IP", key: "server", highlight: true },
+                  { label: "Server Port (CMS Port)", value: "7670", hint: "EcosHR mustaqil ISUP (Alarm: 7671)", key: "port", highlight: true },
                   { label: "ISUP Key (Maxfiy Kalit)", value: "Ecos2026", hint: "terminal paroli", key: "key", highlight: true },
                 ].map(param => (
                   <div 
@@ -256,12 +256,12 @@ export default function ConnectionWizardModal({ isOpen, onClose }) {
               <div className="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                 <div className="text-xs text-amber-950 dark:text-amber-200 leading-relaxed">
-                  <span className="font-bold text-amber-900 dark:text-amber-300">Domain Name maydoniga yozish qoidasi:</span>
+                  <span className="font-bold text-amber-900 dark:text-amber-300">Muhim tarmoq qoidasi:</span>
                   <p className="mt-0.5">
-                    Terminalga faqat sof domen: <code className="font-mono font-bold bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded text-indigo-600 dark:text-indigo-400">ecoshr.uz</code> kiritiladi (boshiga <span className="line-through text-rose-500 font-semibold">https://</span> qo'shilmaydi!).
+                    <code className="font-mono font-bold bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded text-indigo-600 dark:text-indigo-400">ecoshr.uz</code> Cloudflare himoyasi orqali ishlagani uchun oddiy TCP/UDP <code className="font-mono font-bold">7670</code> portini o'tkazmaydi. Shu sabab ISUP 5.0 uchun <strong>IP Address: <code className="font-mono font-bold">62.169.27.106</code></strong> va <strong>Port: <code className="font-mono font-bold">7670</code></strong> kiriting.
                   </p>
                   <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
-                    💡 <strong>Zaxira variant:</strong> Agar ofis internetida DNS sekin bo'lsa, <strong>Server Address Type</strong>-ni <strong>IP Address</strong>-ga o'tkazib, server IP manzilini kiriting: <code className="font-mono font-bold text-slate-800 dark:text-slate-200">62.169.27.106</code>
+                    Agar HTTP Listening (3-qadam) ishlatsangiz, domen sifatida <code className="font-mono font-bold">api.ecoshr.uz</code> (HTTPS 443) ishlaydi.
                   </p>
                 </div>
               </div>

@@ -9,10 +9,10 @@ class AppConstants {
   static const String localApiUrl = 'http://10.0.2.2:8080/api';
   static const String defaultDomain = 'orient-tech';
 
-  // Face ID Terminal sozlamalari (ISUP 5.0)
-  static const String defaultTerminalIp = '192.168.23.51';
-  static const String defaultServerIp = 'ecoshr.uz';
-  static const int defaultIsupPort = 7660;
+  // Face ID Terminal sozlamalari (EcosHR mustaqil ISUP 5.0)
+  static const String defaultTerminalIp = '192.168.1.100';
+  static const String defaultServerIp = '62.169.27.106';
+  static const int defaultIsupPort = 7670;
   static const String defaultIsupKey = 'Ecos2026';
 
   // Ranglar palitrasi

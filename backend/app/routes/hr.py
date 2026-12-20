@@ -849,7 +849,11 @@ def gps_checkin():
         return jsonify({"success": False, "error": "Yaroqli GPS koordinatalari (latitude, longitude) yuborilmadi"}), 400
 
     settings = _load_settings()
-    mob_cfg = settings.get("mobile_integration", {})
+    comp_cfg = settings.get("company_settings", {}).get(domain, {}) if isinstance(settings.get("company_settings"), dict) else {}
+    mob_cfg = comp_cfg.get("mobile_integration")
+    if mob_cfg is None and domain == "orient-tech":
+        mob_cfg = settings.get("mobile_integration", {})
+    mob_cfg = mob_cfg or {}
     distance_m = None
 
     if mob_cfg.get("geofenceEnabled"):
@@ -890,7 +894,7 @@ def gps_checkin():
 
     log_dict = log.to_dict()
     try:
-        socketio.emit("new_access_log", log_dict)
+        socketio.emit("new_access_log", log_dict, to=f"company:{domain}")
     except Exception:
         pass
 

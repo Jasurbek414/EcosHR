@@ -169,14 +169,22 @@ export default function FaceIdView({ employees: propEmployees = [], onSelectEmpl
   const handleFaceUploaded = async (empId, photoUrl) => {
     setEmployees(prev => prev.map(e => e.id === empId ? { ...e, avatar: photoUrl } : e));
     const emp = employees.find(e => e.id === empId);
-    await FaceIdApi.uploadEmployeeFace(empId, emp?.name || 'Xodim', photoUrl);
-    showToast("Yuz rasmi serverga saqlandi va faol terminallarga yuborildi");
+    const res = await FaceIdApi.uploadEmployeeFace(empId, emp?.name || 'Xodim', photoUrl);
+    if (res?.success) {
+      showToast(res.face_pushed ? "Yuz rasmi serverga va faol terminallarga yuklandi" : (res.face_push_message || "Yuz rasmi serverga saqlandi"));
+    } else {
+      showToast(`⚠️ ${res?.error || "Yuz rasmini saqlashda xatolik"}`);
+    }
   };
 
   const handleSyncSingleEmployee = async (emp) => {
     const photoPayload = emp.avatar && String(emp.avatar).startsWith('data:') ? emp.avatar : null;
-    await FaceIdApi.uploadEmployeeFace(emp.id, emp.name, photoPayload);
-    showToast(`"${emp.name}" biometrik profili terminallarga push qilindi`);
+    const res = await FaceIdApi.uploadEmployeeFace(emp.id, emp.name, photoPayload);
+    if (res?.success) {
+      showToast(res.face_pushed ? `"${emp.name}" terminallarga push qilindi` : `"${emp.name}": ${res.face_push_message || "serverda saqlandi"}`);
+    } else {
+      showToast(`⚠️ ${res?.error || "Sinxronlashda xatolik"}`);
+    }
   };
 
   const handleSyncAllEmployees = async () => {
@@ -184,7 +192,7 @@ export default function FaceIdView({ employees: propEmployees = [], onSelectEmpl
     if (res?.success) {
       showToast(res.message || `Barcha ${employees.length} nafar xodim terminallarga sinxronlandi!`);
     } else {
-      showToast(`Sinxronizatsiya bajarildi`);
+      showToast(`⚠️ ${res?.error || "Terminallarga sinxronlab bo'lmadi"}`);
     }
   };
 
@@ -378,22 +386,22 @@ export default function FaceIdView({ employees: propEmployees = [], onSelectEmpl
                   </span>
                 </div>
 
-                <div className="relative my-4 h-48 rounded-2xl bg-black border border-white/10 flex items-center justify-center overflow-hidden">
+                <div className="relative my-4 h-44 rounded-2xl bg-black border border-white/10 flex flex-col items-center justify-center overflow-hidden p-4 text-center">
                   <div className="absolute inset-0 bg-radial from-slate-900 via-slate-950 to-black"></div>
-                  
-                  {/* Scanner Face Box */}
-                  <div className="relative z-10 w-32 h-36 rounded-2xl border-2 border-dashed border-emerald-400 flex flex-col items-center justify-center p-2">
-                    <img
-                      src={employees[0]?.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"}
-                      alt="Recognized"
-                      className="w-18 h-18 rounded-xl object-cover ring-2 ring-emerald-400"
-                    />
-                    <span className="text-[9px] font-mono text-emerald-400 mt-2 font-bold">MATCH: 99.8%</span>
+                  <div className="relative z-10 flex flex-col items-center gap-2">
+                    <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-indigo-400">
+                      <Camera className="w-6 h-6" />
+                    </div>
+                    <span className="text-xs font-bold text-slate-200">{term.name}</span>
+                    <span className="text-[11px] font-mono text-slate-400">
+                      {term.serialNumber ? `SN: ${term.serialNumber}` : 'ISUP 5.0 (7670)'}
+                    </span>
                   </div>
-
                   <div className="absolute bottom-2 left-2 right-2 flex justify-between text-[10px] font-mono text-slate-400 bg-black/60 px-2 py-1 rounded-lg">
-                    <span>IP: {term.ip || '192.168.23.51'}</span>
-                    <span className="text-emerald-400 font-bold">0.2s</span>
+                    <span>{term.ip || 'ISUP 5.0 Bulut'}</span>
+                    <span className={`${term.status === 'online' ? 'text-emerald-400' : 'text-amber-400'} font-bold`}>
+                      {term.status === 'online' ? 'ONLINE' : 'OFLAYN'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -441,6 +449,7 @@ export default function FaceIdView({ employees: propEmployees = [], onSelectEmpl
           isOpen={!!liveCameraTerminal}
           onClose={() => setLiveCameraTerminal(null)}
           terminal={liveCameraTerminal}
+          recentLogs={faceLogs}
           onUnlockDoor={handleRemoteUnlock}
         />
       )}

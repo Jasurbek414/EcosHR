@@ -766,8 +766,8 @@ export default function EmployeeDetailModal({ employee, onClose, onUpdateEmploye
 
                   <div className="p-3.5 rounded-xl bg-white dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.06]">
                     <span className="text-[10px] text-slate-400 block font-medium">Ulangan Terminal</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200 block truncate">DS-K1T673DX MinMoe</span>
-                    <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400">IP: 192.168.23.51 (Bosh Kirish)</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200 block truncate">Hikvision MinMoe</span>
+                    <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400">Protokol: ISUP 5.0 (7670)</span>
                   </div>
 
                   <div className="p-3.5 rounded-xl bg-white dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.06]">
