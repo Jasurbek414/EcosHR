@@ -10,6 +10,7 @@ services:
       - "127.0.0.1:5190:8080"
     volumes:
       - ./backend/static/uploads:/usr/share/nginx/html/static/uploads:ro
+      - ./ecosHR.apk:/usr/share/nginx/html/ecosHR.apk:ro
     depends_on:
       - hr-api
     networks:
